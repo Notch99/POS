@@ -10,7 +10,7 @@ class SplashCubit extends Cubit<SplashState> {
   Timer? timer;
 
   void startSplash() {
-    const duration = 1000;
+    const duration = 3;
     const interval = 30;
 
     int elapsed = 0;

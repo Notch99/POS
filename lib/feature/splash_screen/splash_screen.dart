@@ -3,7 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'cubits/splash_cubit.dart';
 import 'cubits/splash_state.dart';
-import '../onboarding _screen/onboarding_screen.dart';
+import '../home_screen/home_screen.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class SplashScreen extends StatelessWidget {
@@ -16,7 +16,7 @@ class SplashScreen extends StatelessWidget {
         if (state is SplashNavigateToOnboarding) {
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => const OnboardingScreen()),
+            MaterialPageRoute(builder: (context) => const HomeScreen()),
           );
         }
       },
