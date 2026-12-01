@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import '../../core/localization/locale_cubit.dart';
 import 'cubits/cubit/navbar_cubit.dart';
 
 class Navbar extends StatelessWidget {
@@ -11,6 +12,7 @@ class Navbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return BlocBuilder<NavbarCubit, NavbarState>(
       builder: (context, state) {
         final cubit = context.read<NavbarCubit>();
@@ -22,16 +24,25 @@ class Navbar extends StatelessWidget {
           selectedItemColor: _selectedColor,
           unselectedItemColor: _unselectedColor,
           items: [
-            _buildItem('assets/icons/menu.svg', 'Menu', cubit.currentIndex == 0),
-            _buildItem('assets/icons/cart.svg', 'Cart', cubit.currentIndex == 1),
-            _buildItem('assets/icons/orders.svg', 'Orders', cubit.currentIndex == 2),
+            _buildSvgItem('assets/icons/menu.svg', s.menu, cubit.currentIndex == 0),
+            _buildSvgItem('assets/icons/cart.svg', s.cart, cubit.currentIndex == 1),
+            _buildSvgItem('assets/icons/orders.svg', s.orders, cubit.currentIndex == 2),
+            BottomNavigationBarItem(
+              icon: Icon(
+                Icons.point_of_sale_outlined,
+                color: cubit.currentIndex == 3
+                    ? _selectedColor
+                    : _unselectedColor,
+              ),
+              label: s.staffPos,
+            ),
           ],
         );
       },
     );
   }
 
-  BottomNavigationBarItem _buildItem(
+  BottomNavigationBarItem _buildSvgItem(
     String assetPath,
     String label,
     bool isSelected,

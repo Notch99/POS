@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pos/feature/barista_passkey/barista_passkey_screen.dart';
+import 'package:pos/feature/cart_screen/cart_screen.dart';
 import 'package:pos/feature/menu_screen/menu_screen.dart';
+import 'package:pos/feature/orders_screen/orders_screen.dart';
 import '../../feature/navbar/cubits/cubit/navbar_cubit.dart';
 import '../../feature/navbar/navbar.dart';
 
@@ -8,9 +11,10 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   static const List<Widget> _screens = [
-     MenuScreen(),
-    Center(child: Text('Cart')),
-    Center(child: Text('Orders')),
+    MenuScreen(),
+    CartScreen(),
+    OrdersScreen(),
+    BaristaPasskeyScreen(),
   ];
 
   @override

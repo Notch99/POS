@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:pos/core/localization/locale_cubit.dart';
+import 'package:pos/feature/item_customizer/item_customizer_screen.dart';
 import 'package:pos/feature/menu_screen/cubits/cubit/menu_cubit.dart';
 
 class MenuScreen extends StatelessWidget {
@@ -8,26 +10,60 @@ class MenuScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final localeCubit = context.read<LocaleCubit>();
+
     return BlocProvider(create: (context) => MenuCubit()..getData(),
     child: Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            Row(
-              children: [
-                const SizedBox(height: 80),
-                TextButton(
-                  onPressed: () {},
-                  child: Text(
-                    '  Good morning,',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    s.goodMorning,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 24,
                       fontWeight: FontWeight.w600,
                       color: const Color(0xFF1D1B17),
                     ),
                   ),
-                ),
-              ],
+                  GestureDetector(
+                    onTap: localeCubit.toggleLanguage,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3EAE0),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.language,
+                            size: 16,
+                            color: Color(0xFF715743),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            localeCubit.isArabic ? 'EN' : 'عربي',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF715743),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -71,7 +107,7 @@ class MenuScreen extends StatelessWidget {
                         color: Color(0xFF685C53),
                         size: 22,
                       ),
-                      hintText: 'Search roasts, blends, pastries...',
+                      hintText: s.searchHint,
                       hintStyle: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         color: const Color(0xFF9E9389),
@@ -170,23 +206,34 @@ class MenuScreen extends StatelessWidget {
                       final price = product['price']?.toString() ?? '0';
                       final imageUrl = product['image']?.toString() ?? '';
 
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: Color(0xFFFFFFFF),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ItemCustomizerScreen(product: product),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Color(0xFFFFFFFF),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                        Expanded(
-                        child: Image.network(imageUrl, fit: BoxFit.cover),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(name),
-                      Text('\$$price'),
-                      ]
-                      )
+                              Expanded(
+                                child: Image.network(imageUrl, fit: BoxFit.cover),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(name),
+                              Text('\$$price'),
+                            ],
+                          ),
+                        ),
                       );
                     });
 

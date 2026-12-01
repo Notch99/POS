@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:meta/meta.dart';
@@ -11,13 +12,11 @@ class MenuCubit extends Cubit<MenuState> {
   List<Map<String, dynamic>> categories = [];
   String selectedCategory = 'All';
   String _searchQuery = '';
+  StreamSubscription? _productsSub;
 
   Future<void> getData() async {
     emit(MenuLoading());
     try {
-      final data = await FirebaseFirestore.instance.collection('products').get();
-      products = data.docs.map((e) => e.data()).toList();
-
       final catData = await FirebaseFirestore.instance
           .collection('categories')
           .orderBy('order')
@@ -27,10 +26,24 @@ class MenuCubit extends Cubit<MenuState> {
         ...catData.docs.map((e) => e.data()),
       ];
 
-      emit(MenuSuccess(products));
+      _productsSub?.cancel();
+      _productsSub = FirebaseFirestore.instance
+          .collection('products')
+          .snapshots()
+          .listen((snapshot) {
+        products = snapshot.docs.map((e) {
+          final data = Map<String, dynamic>.from(e.data());
+          data['id'] = e.id;
+          return data;
+        }).toList();
+        if (!isClosed) {
+          _applyFilters();
+        }
+      });
     } catch (e) {
-      print('Error In retreving Data');
-      emit(MenuError());
+      if (!isClosed) {
+        emit(MenuError());
+      }
     }
   }
 
@@ -46,6 +59,9 @@ class MenuCubit extends Cubit<MenuState> {
 
   void _applyFilters() {
     final filtered = products.where((product) {
+      final isAvailable = product['isAvailable'] as bool? ?? true;
+      if (!isAvailable) return false;
+
       final name = product['name']?.toString().toLowerCase() ?? '';
       final category = product['category']?.toString() ?? '';
 
@@ -58,5 +74,11 @@ class MenuCubit extends Cubit<MenuState> {
     }).toList();
 
     emit(MenuSuccess(filtered));
+  }
+
+  @override
+  Future<void> close() {
+    _productsSub?.cancel();
+    return super.close();
   }
 }
