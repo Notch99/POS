@@ -1,8 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/localization/locale_cubit.dart';
+import '../../core/supabase/supabase_config.dart';
 import '../cart_screen/cubits/cart_cubit.dart';
 import '../orders_screen/cubits/orders_cubit.dart';
 
@@ -21,17 +21,18 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
   static const _green = Color(0xFF2E7D32);
 
   final List<CartItem> _posItems = [];
-  final TextEditingController _customerCtrl =
-      TextEditingController(text: 'Walk-in Guest');
+  final TextEditingController _customerCtrl = TextEditingController();
   String _paymentMethod = 'Cash at Counter';
   String _selectedCategory = 'All';
   bool _submitting = false;
+  String _idempotencyKey = OrdersCubit.generateIdempotencyKey();
 
   double get _subtotal =>
-      _posItems.fold(0, (s, item) => s + item.totalPrice);
-  double get _tax => _subtotal * 0.05;
+      _posItems.fold(0, (total, item) => total + item.totalPrice);
+  double get _tax =>
+      _posItems.fold(0, (total, item) => total + item.totalTax);
   double get _total => _subtotal + _tax;
-  int get _totalCount => _posItems.fold(0, (s, item) => s + item.quantity);
+  int get _totalCount => _posItems.fold(0, (total, item) => total + item.quantity);
 
   @override
   void dispose() {
@@ -39,21 +40,46 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
     super.dispose();
   }
 
-  void _addProduct(Map<String, dynamic> data) {
+  void _addProduct(String docId, Map<String, dynamic> data, AppStrings s) {
     final name = data['name']?.toString() ?? 'Item';
+    final category = data['category']?.toString() ?? '';
     final image = data['image']?.toString() ?? '';
     final price = (data['price'] as num?)?.toDouble() ?? 0.0;
+    final cost = (data['cost'] as num?)?.toDouble();
+    final taxRate = (data['taxRate'] as num?)?.toDouble() ?? 0.0;
+    final autoTrack = data['autoTrackInventory'] as bool? ?? true;
+    final int? stock = autoTrack ? (data['stock'] as num?)?.toInt() : null;
+
+    final currentInCart = _posItems
+        .where((i) => i.productId == docId || i.name == name)
+        .fold<int>(0, (total, i) => total + i.quantity);
+
+    if (stock != null && currentInCart >= stock) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.maxStockReachedMsg(stock)),
+          backgroundColor: Colors.orange.shade800,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
 
     setState(() {
-      final idx = _posItems.indexWhere((i) => i.name == name);
+      final idx =
+          _posItems.indexWhere((i) => i.productId == docId || i.name == name);
       if (idx != -1) {
         _posItems[idx].quantity++;
       } else {
         _posItems.add(
           CartItem(
+            productId: docId,
             name: name,
+            category: category,
             image: image,
             unitPrice: price,
+            unitCost: cost,
+            taxRate: taxRate,
             quantity: 1,
             size: 'Regular',
             customSummary: 'POS Counter Order',
@@ -63,7 +89,7 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
     });
   }
 
-  Future<void> _submitOrder() async {
+  Future<void> _submitOrder(AppStrings s) async {
     if (_posItems.isEmpty || _submitting) return;
     setState(() => _submitting = true);
     try {
@@ -74,12 +100,15 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
             customerName: _customerCtrl.text.trim().isEmpty
                 ? 'Walk-in Guest'
                 : _customerCtrl.text.trim(),
+            isCustomerOrder: false,
+            idempotencyKey: _idempotencyKey,
           );
+      _idempotencyKey = OrdersCubit.generateIdempotencyKey();
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('POS Order created & sent to kitchen!'),
+        SnackBar(
+          content: Text(s.posOrderSentToast),
           backgroundColor: _green,
         ),
       );
@@ -101,7 +130,7 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          s.isAr ? 'إنشاء طلب جديد (POS)' : 'POS Register • New Order',
+          s.posRegisterNewOrder,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 16,
             fontWeight: FontWeight.w700,
@@ -130,17 +159,20 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                         fontSize: 12.5,
                         color: _darkText,
                       ),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         border: InputBorder.none,
-                        icon: Icon(Icons.person_outline, size: 17),
-                        hintText: 'Customer name',
+                        icon: const Icon(Icons.person_outline, size: 17),
+                        hintText: s.walkInGuestDefault,
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('Cash', style: TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    s.cashShort,
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                   selected: _paymentMethod == 'Cash at Counter',
                   selectedColor: _brown,
                   labelStyle: TextStyle(
@@ -153,7 +185,10 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                 ),
                 const SizedBox(width: 6),
                 ChoiceChip(
-                  label: const Text('Card', style: TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    s.cardShort,
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                   selected: _paymentMethod == 'Credit / Debit Card',
                   selectedColor: _brown,
                   labelStyle: TextStyle(
@@ -178,7 +213,7 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                   .map((cat) {
                 final active = _selectedCategory == cat;
                 return Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsetsDirectional.only(end: 8),
                   child: GestureDetector(
                     onTap: () => setState(() => _selectedCategory = cat),
                     child: Container(
@@ -189,7 +224,7 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                       ),
                       child: Center(
                         child: Text(
-                          cat,
+                          s.translateCategory(cat),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -206,19 +241,20 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
 
           const SizedBox(height: 12),
 
-          // Live Products Grid from Firebase
+          // Live Products Grid from Supabase
           Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream:
-                  FirebaseFirestore.instance.collection('products').snapshots(),
+            child: StreamBuilder<List<Map<String, dynamic>>>(
+              stream: SupabaseConfig.client
+                  .from('products')
+                  .stream(primaryKey: ['id']),
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
                   return const Center(
                     child: CircularProgressIndicator(color: _brown),
                   );
                 }
-                final docs = (snapshot.data?.docs ?? []).where((d) {
-                  final data = d.data();
+                final docs = (snapshot.data ?? []).where((data) {
                   final avail = data['isAvailable'] as bool? ?? true;
                   final cat = data['category']?.toString() ?? '';
                   return avail &&
@@ -235,16 +271,23 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                   ),
                   itemCount: docs.length,
                   itemBuilder: (context, index) {
-                    final data = docs[index].data();
+                    final data = docs[index];
+                    final docId = data['id']?.toString() ?? '';
                     final name = data['name']?.toString() ?? 'Item';
                     final price = (data['price'] as num?)?.toDouble() ?? 0.0;
                     final img = data['image']?.toString() ?? '';
+                    final int? stock =
+                        (data['autoTrackInventory'] as bool? ?? true)
+                            ? (data['stock'] as num?)?.toInt()
+                            : null;
+                    final int lowAlert =
+                        (data['lowStockAlert'] as num?)?.toInt() ?? 8;
                     final inCartQty = _posItems
-                        .where((i) => i.name == name)
-                        .fold(0, (sum, i) => sum + i.quantity);
+                        .where((i) => i.productId == docId || i.name == name)
+                        .fold(0, (total, i) => total + i.quantity);
 
                     return GestureDetector(
-                      onTap: () => _addProduct(data),
+                      onTap: () => _addProduct(docId, data, s),
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
@@ -280,9 +323,9 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                                           ),
                                   ),
                                   if (inCartQty > 0)
-                                    Positioned(
+                                    PositionedDirectional(
                                       top: 6,
-                                      right: 6,
+                                      end: 6,
                                       child: CircleAvatar(
                                         radius: 12,
                                         backgroundColor: _brown,
@@ -292,6 +335,31 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                                             color: Colors.white,
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (stock != null && stock <= lowAlert)
+                                    PositionedDirectional(
+                                      bottom: 6,
+                                      start: 6,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.orange.shade900
+                                              .withValues(alpha: 0.9),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          s.onlyLeftBadge(stock),
+                                          style: GoogleFonts.plusJakartaSans(
+                                            color: Colors.white,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ),
@@ -311,7 +379,7 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                               ),
                             ),
                             Text(
-                              '\$${price.toStringAsFixed(2)}',
+                              s.currency(price),
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
@@ -341,14 +409,14 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '$_totalCount items',
+                        s.itemsCountLabel(_totalCount),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11.5,
                           color: _mutedText,
                         ),
                       ),
                       Text(
-                        '\$${_total.toStringAsFixed(2)}',
+                        s.currency(_total),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -367,8 +435,9 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                     child: SizedBox(
                       height: 48,
                       child: ElevatedButton(
-                        onPressed:
-                            _posItems.isEmpty || _submitting ? null : _submitOrder,
+                        onPressed: _posItems.isEmpty || _submitting
+                            ? null
+                            : () => _submitOrder(s),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _brown,
                           foregroundColor: Colors.white,
@@ -378,9 +447,7 @@ class _StaffNewOrderScreenState extends State<StaffNewOrderScreen> {
                           ),
                         ),
                         child: Text(
-                          _submitting
-                              ? 'Sending...'
-                              : (s.isAr ? 'تأكيد وإرسال الطلب' : 'Place POS Order'),
+                          _submitting ? s.sending : s.placePosOrder,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,

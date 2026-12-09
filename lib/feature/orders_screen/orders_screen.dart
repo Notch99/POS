@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/localization/locale_cubit.dart';
+import '../../core/notifications/notification_service.dart';
 import 'cubits/orders_cubit.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -14,7 +15,8 @@ class OrdersScreen extends StatefulWidget {
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
 
-class _OrdersScreenState extends State<OrdersScreen> {
+class _OrdersScreenState extends State<OrdersScreen>
+    with WidgetsBindingObserver {
   static const _bgColor = Color(0xFFFFF8F1);
   static const _brown = Color(0xFF8B6F5A);
   static const _darkText = Color(0xFF1D1B17);
@@ -23,10 +25,52 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   bool _summaryExpanded = false;
 
-  String _formatTime(DateTime dt) {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    NotificationService.instance.refreshPermissionStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      NotificationService.instance.refreshPermissionStatus();
+    }
+  }
+
+  Future<void> _handleEnableNotifications(AppStrings s) async {
+    final granted = await NotificationService.instance.requestPermission();
+    if (!mounted) return;
+    if (granted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.notificationsEnabledMsg),
+          backgroundColor: _green,
+        ),
+      );
+    } else {
+      await NotificationService.instance.openAppNotificationSettings();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.notificationsDeniedMsg),
+          backgroundColor: _brown,
+        ),
+      );
+    }
+  }
+
+  String _formatTime(DateTime dt, bool isAr) {
     final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
     final min = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    final period = dt.hour >= 12 ? (isAr ? 'م' : 'PM') : (isAr ? 'ص' : 'AM');
     return '$hour:$min $period';
   }
 
@@ -51,7 +95,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             Row(
               children: [
                 Text(
-                  'Atelier Roast',
+                  s.brandName,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -72,7 +116,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ],
             ),
             Text(
-              'Downtown Roastery',
+              s.branchName,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11,
                 color: _mutedText,
@@ -80,9 +124,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ),
           ],
         ),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
+        actions: [
+          ValueListenableBuilder<bool>(
+            valueListenable: NotificationService.instance.permissionGranted,
+            builder: (context, granted, _) {
+              return IconButton(
+                onPressed: () => _handleEnableNotifications(s),
+                tooltip: granted
+                    ? s.notificationsEnabledMsg
+                    : s.enableNotificationsPrompt,
+                icon: CircleAvatar(
+                  radius: 17,
+                  backgroundColor: granted
+                      ? const Color(0xFFE3F3E6)
+                      : const Color(0xFFF3EAE0),
+                  child: Icon(
+                    granted
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                    size: 18,
+                    color: granted ? _green : _brown,
+                  ),
+                ),
+              );
+            },
+          ),
+          const Padding(
+            padding: EdgeInsetsDirectional.only(end: 14),
             child: CircleAvatar(
               radius: 17,
               backgroundColor: Color(0xFFF3EAE0),
@@ -97,81 +165,160 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
           if (order == null) {
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF3EAE0),
-                      shape: BoxShape.circle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 80,
+                      height: 80,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF3EAE0),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.receipt_long_outlined,
+                        size: 36,
+                        color: _brown,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.receipt_long_outlined,
-                      size: 36,
-                      color: _brown,
+                    const SizedBox(height: 16),
+                    Text(
+                      s.noActiveOrders,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: _darkText,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    s.noActiveOrders,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: _darkText,
+                    const SizedBox(height: 6),
+                    Text(
+                      s.noActiveOrdersSub,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        color: _mutedText,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    s.noActiveOrdersSub,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      color: _mutedText,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           }
 
           final firstName = order.customerName.split(' ').first;
-          final pickupTime =
-              _formatTime(order.createdAt.add(const Duration(minutes: 10)));
-          final receivedTime = _formatTime(order.createdAt);
+          final pickupTime = _formatTime(
+            order.createdAt.add(const Duration(minutes: 10)),
+            s.isAr,
+          );
+          final receivedTime = _formatTime(order.createdAt, s.isAr);
+          final isReady = order.status == 'ready';
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             child: Column(
               children: [
+                // Notification Permission Banner if not granted yet
+                ValueListenableBuilder<bool>(
+                  valueListenable:
+                      NotificationService.instance.permissionGranted,
+                  builder: (context, granted, _) {
+                    if (granted) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5EDE4),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE5D6C5)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.notifications_active_outlined,
+                            color: _brown,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              s.enableNotificationsPrompt,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: _darkText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: () => _handleEnableNotifications(s),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _brown,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(
+                              s.enableNotificationsBtn,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+
                 // Green Check Header
                 Container(
                   width: 64,
                   height: 64,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE3ECE4),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFE3ECE4),
                     shape: BoxShape.circle,
                   ),
-                  child: const Center(
+                  child: Center(
                     child: CircleAvatar(
                       radius: 20,
                       backgroundColor: _green,
-                      child: Icon(Icons.check, color: Colors.white, size: 22),
+                      child: Icon(
+                        isReady ? Icons.local_cafe : Icons.check,
+                        color: Colors.white,
+                        size: 22,
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  s.orderConfirmed,
+                  isReady ? s.orderReadyHeadline : s.orderConfirmed,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    color: _darkText,
+                    color: isReady ? _green : _darkText,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Thank you, $firstName. Your order has been\nlovingly sent to our baristas.',
+                  isReady
+                      ? s.orderReadySubtitle(firstName)
+                      : s.orderSentThankYou(firstName),
                   textAlign: TextAlign.center,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12.5,
@@ -305,11 +452,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            s.readyInMins,
+                            isReady ? s.readyForPickup : s.readyInMins,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: _darkText,
+                              color: isReady ? _green : _darkText,
                             ),
                           ),
                         ],
@@ -324,7 +471,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'Downtown Roastery • Barista Counter 1',
+                            s.counterLine,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 12,
                               color: _mutedText,
@@ -377,7 +524,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              s.inProgress,
+                              isReady ? s.readyForPickup : s.inProgress,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
@@ -390,7 +537,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       const SizedBox(height: 16),
                       _prepStep(
                         title: s.orderReceived,
-                        subtitle: 'Sent to roastery queue',
+                        subtitle: s.sentToQueue,
                         time: receivedTime,
                         isCompleted: true,
                         isActive: order.status == 'new',
@@ -398,20 +545,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       ),
                       _prepStep(
                         title: s.preparingBrew,
-                        subtitle:
-                            'Barista is pulling espresso & preparing your items',
-                        time: order.status == 'preparing' ? 'Now' : '',
-                        isCompleted: order.status == 'ready',
+                        subtitle: s.baristaPreparingSub,
+                        time: order.status == 'preparing' ? s.nowLabel : '',
+                        isCompleted: isReady,
                         isActive: order.status == 'preparing',
                         showLine: true,
-                        badgeText:
-                            'Single-origin Ethiopian Yirgacheffe profile',
+                        badgeText: s.originBadge,
                       ),
                       _prepStep(
                         title: s.readyForPickup,
-                        subtitle: 'Counter 1 • Listen for ${order.code}',
-                        time: order.status == 'ready' ? 'Ready' : '',
-                        isCompleted: order.status == 'ready',
+                        subtitle: s.listenForOrder(order.code),
+                        time: isReady ? s.ready : '',
+                        isCompleted: isReady,
                         isActive: false,
                         showLine: false,
                       ),
@@ -446,7 +591,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'Order Summary (${order.totalItems} items)',
+                                  s.orderSummaryWithCount(order.totalItems),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
@@ -458,7 +603,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             Row(
                               children: [
                                 Text(
-                                  '\$${order.total.toStringAsFixed(2)}',
+                                  s.currency(order.total),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -488,7 +633,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      '${item.quantity}x ${item.name} (${item.size})',
+                                      '${item.quantity}x ${item.name} (${s.translateOption(item.size)})',
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 12.5,
                                         color: _mutedText,
@@ -496,7 +641,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '\$${item.totalPrice.toStringAsFixed(2)}',
+                                    s.currency(item.totalPrice),
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
@@ -515,59 +660,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
                 const SizedBox(height: 14),
 
-                // Directions & Add Pass
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {},
-                        icon: const Icon(Icons.near_me_outlined, size: 16),
-                        label: Text(
-                          'Directions',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _darkText,
-                          backgroundColor: Colors.white,
-                          side: const BorderSide(color: Color(0xFFE8DDD2)),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {},
-                        icon: const Icon(Icons.wallet_outlined, size: 16),
-                        label: Text(
-                          'Add Pass',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _darkText,
-                          backgroundColor: Colors.white,
-                          side: const BorderSide(color: Color(0xFFE8DDD2)),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-
                 TextButton.icon(
                   onPressed: () {
                     context.read<OrdersCubit>().cancelOrder();
@@ -579,7 +671,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     color: _mutedText,
                   ),
                   label: Text(
-                    'Need to modify? Cancel order',
+                    s.cancelOrder,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       color: _mutedText,

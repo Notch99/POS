@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/localization/locale_cubit.dart';
 import '../orders_screen/cubits/orders_cubit.dart';
 
 class OrderExpediteScreen extends StatefulWidget {
@@ -21,15 +22,16 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
 
   final Set<int> _checkedItems = {};
 
-  String _formatTime(DateTime dt) {
+  String _formatTime(DateTime dt, bool isAr) {
     final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
     final min = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    final period = dt.hour >= 12 ? (isAr ? 'م' : 'PM') : (isAr ? 'ص' : 'AM');
     return '$hour:$min $period';
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return BlocBuilder<OrdersCubit, OrdersState>(
       builder: (context, state) {
         final cubit = context.read<OrdersCubit>();
@@ -42,7 +44,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
           return Scaffold(
             backgroundColor: _bgColor,
             appBar: AppBar(backgroundColor: _bgColor, elevation: 0),
-            body: const Center(child: Text('Order not found or completed.')),
+            body: Center(child: Text(s.orderNotFoundOrDone)),
           );
         }
 
@@ -61,7 +63,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Order Expedite',
+                  s.orderExpedite,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -69,7 +71,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                   ),
                 ),
                 Text(
-                  'Atelier Roast • Downtown',
+                  '${s.brandName} • ${s.branchShort}',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11,
                     color: _mutedText,
@@ -91,7 +93,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                         const CircleAvatar(radius: 4, backgroundColor: _green),
                         const SizedBox(width: 6),
                         Text(
-                          'LIVE EXPEDITE STATION',
+                          s.liveExpediteStation,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
@@ -101,7 +103,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                       ],
                     ),
                     Text(
-                      'POS Terminal 01 • Synced',
+                      s.posTerminalSynced,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 10.5,
                         color: _green,
@@ -146,7 +148,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  'Pickup',
+                                  s.pickupBadge,
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
@@ -169,7 +171,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
-                                  '$elapsed min elapsed',
+                                  s.minsElapsed(elapsed),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
@@ -179,7 +181,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _formatTime(order.createdAt),
+                                _formatTime(order.createdAt, s.isAr),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 10.5,
                                   color: _mutedText,
@@ -191,7 +193,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        order.customerName,
+                        s.translateOption(order.customerName),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -200,7 +202,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Mobile App Pickup • Downtown Roastery',
+                        s.mobileAppPickup,
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11.5,
                           color: _mutedText,
@@ -226,7 +228,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'PREPARATION STATUS',
+                            s.preparationStatus,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -234,7 +236,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                             ),
                           ),
                           Text(
-                            order.status.toUpperCase(),
+                            s.statusLabel(order.status),
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -246,13 +248,13 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          _statusTab(cubit, order, 'new', 'Received',
+                          _statusTab(s, cubit, order, 'new', s.receivedLabel,
                               Icons.receipt_outlined),
                           const SizedBox(width: 8),
-                          _statusTab(cubit, order, 'preparing', 'Preparing',
+                          _statusTab(s, cubit, order, 'preparing', s.preparing,
                               Icons.coffee),
                           const SizedBox(width: 8),
-                          _statusTab(cubit, order, 'ready', 'Ready',
+                          _statusTab(s, cubit, order, 'ready', s.ready,
                               Icons.check_circle_outline),
                         ],
                       ),
@@ -267,7 +269,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Kitchen Fulfillment',
+                      s.kitchenFulfillment,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -275,7 +277,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                       ),
                     ),
                     Text(
-                      '${_checkedItems.length} of ${order.items.length} Complete',
+                      s.itemsComplete(_checkedItems.length, order.items.length),
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11.5,
                         color: _mutedText,
@@ -287,6 +289,13 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                 ...List.generate(order.items.length, (index) {
                   final item = order.items[index];
                   final checked = _checkedItems.contains(index);
+                  final tags = [
+                    item.size,
+                    item.milk,
+                    item.roast,
+                    item.temperature,
+                  ].where((v) => v.trim().isNotEmpty).toList();
+
                   return GestureDetector(
                     onTap: () {
                       setState(() {
@@ -344,7 +353,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '\$${item.totalPrice.toStringAsFixed(2)}',
+                                      s.currency(item.totalPrice),
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w600,
@@ -353,17 +362,16 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: [
-                                    _pill(item.size),
-                                    _pill(item.milk),
-                                    _pill(item.roast),
-                                    _pill(item.temperature),
-                                  ],
-                                ),
+                                if (tags.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: tags
+                                        .map((t) => _pill(s.translateOption(t)))
+                                        .toList(),
+                                  ),
+                                ],
                                 if (item.instructions.isNotEmpty) ...[
                                   const SizedBox(height: 8),
                                   Container(
@@ -374,7 +382,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      'Customer Note: "${item.instructions}"',
+                                      s.customerNote(item.instructions),
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 11.5,
                                         color: _brown,
@@ -407,7 +415,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Payment Summary',
+                            s.paymentSummary,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
@@ -415,7 +423,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                             ),
                           ),
                           Text(
-                            'Settled & Verified',
+                            s.settledVerified,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -425,12 +433,20 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      _sumRow('Tender', order.paymentMethod),
+                      _sumRow(
+                        s.tender,
+                        s.translatePaymentMethod(order.paymentMethod),
+                      ),
                       const SizedBox(height: 4),
                       _sumRow(
-                          'Subtotal', '\$${order.subtotal.toStringAsFixed(2)}'),
+                        s.subtotal,
+                        s.currency(order.subtotal),
+                      ),
                       const SizedBox(height: 4),
-                      _sumRow('Tax', '\$${order.tax.toStringAsFixed(2)}'),
+                      _sumRow(
+                        s.taxLabel,
+                        s.currency(order.tax),
+                      ),
                       const SizedBox(height: 10),
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -442,7 +458,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Total Paid',
+                              s.totalPaid,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -450,7 +466,7 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                               ),
                             ),
                             Text(
-                              '\$${order.total.toStringAsFixed(2)}',
+                              s.currency(order.total),
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 19,
                                 fontWeight: FontWeight.w800,
@@ -475,13 +491,20 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
                         ? null
                         : () {
                             cubit.updateOrderStatus(order.id, 'ready');
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(s.orderReadyToast(order.code)),
+                                backgroundColor: _green,
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
                             Navigator.pop(context);
                           },
                     icon: const Icon(Icons.check_circle_outline, size: 18),
                     label: Text(
                       order.status == 'ready'
-                          ? 'Already Ready for Pickup'
-                          : 'Mark as Ready for Pickup',
+                          ? s.alreadyReadyForPickup
+                          : s.markAsReadyForPickup,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
@@ -505,12 +528,29 @@ class _OrderExpediteScreenState extends State<OrderExpediteScreen> {
     );
   }
 
-  Widget _statusTab(OrdersCubit cubit, OrderModel order, String status,
-      String label, IconData icon) {
+  Widget _statusTab(
+    AppStrings s,
+    OrdersCubit cubit,
+    OrderModel order,
+    String status,
+    String label,
+    IconData icon,
+  ) {
     final active = order.status == status;
     return Expanded(
       child: GestureDetector(
-        onTap: () => cubit.updateOrderStatus(order.id, status),
+        onTap: () {
+          cubit.updateOrderStatus(order.id, status);
+          if (status == 'ready' && order.status != 'ready') {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(s.orderReadyToast(order.code)),
+                backgroundColor: _green,
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(

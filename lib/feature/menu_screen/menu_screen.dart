@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:pos/core/localization/locale_cubit.dart';
+import 'package:pos/feature/barista_passkey/barista_passkey_screen.dart';
 import 'package:pos/feature/item_customizer/item_customizer_screen.dart';
 import 'package:pos/feature/menu_screen/cubits/cubit/menu_cubit.dart';
 
@@ -23,12 +25,22 @@ class MenuScreen extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    s.goodMorning,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1D1B17),
+                  _HiddenStaffTrigger(
+                    onTriggered: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const BaristaPasskeyScreen(),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      s.goodMorning,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF1D1B17),
+                      ),
                     ),
                   ),
                   GestureDetector(
@@ -189,7 +201,51 @@ class MenuScreen extends StatelessWidget {
             const SizedBox(height: 16),
             Expanded(child: BlocBuilder<MenuCubit, MenuState>(builder: (context,state){
               if (state is MenuLoading) return const Center(child: CircularProgressIndicator(),);
-              if (state is MenuError) return Center(child: Text('Error in retrieving data'));
+              if (state is MenuError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          s.isAr
+                              ? 'تعذّر تحميل البيانات'
+                              : 'Error in retrieving data',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF1D1B17),
+                          ),
+                        ),
+                        if (state.message.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            state.message,
+                            textAlign: TextAlign.center,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              color: const Color(0xFF7C6C60),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: () => context.read<MenuCubit>().getData(),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF715743),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: Text(s.isAr ? 'إعادة المحاولة' : 'Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
               if (state is MenuSuccess) {
                 return GridView.builder(
                     padding: EdgeInsets.symmetric(horizontal: 20),
@@ -203,8 +259,16 @@ class MenuScreen extends StatelessWidget {
                     itemBuilder: (context, index){
                       final product = state.products[index];
                       final name = product['name']?.toString() ?? 'No Name';
-                      final price = product['price']?.toString() ?? '0';
+                      final priceNum = (product['price'] as num?)?.toDouble() ??
+                          double.tryParse(product['price']?.toString() ?? '') ??
+                          0.0;
                       final imageUrl = product['image']?.toString() ?? '';
+                      final int? stock =
+                          (product['autoTrackInventory'] as bool? ?? true)
+                              ? (product['stock'] as num?)?.toInt()
+                              : null;
+                      final int lowAlert =
+                          (product['lowStockAlert'] as num?)?.toInt() ?? 8;
 
                       return GestureDetector(
                         onTap: () {
@@ -218,19 +282,81 @@ class MenuScreen extends StatelessWidget {
                         },
                         child: Container(
                           decoration: BoxDecoration(
-                            color: Color(0xFFFFFFFF),
-                            borderRadius: BorderRadius.circular(8),
+                            color: const Color(0xFFFFFFFF),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           padding: const EdgeInsets.all(12),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
-                                child: Image.network(imageUrl, fit: BoxFit.cover),
+                                child: Stack(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.network(
+                                        imageUrl,
+                                        width: double.infinity,
+                                        height: double.infinity,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) => Container(
+                                          color: const Color(0xFFF3EAE0),
+                                          child: const Center(
+                                            child: Icon(
+                                              Icons.coffee,
+                                              color: Color(0xFF8B6F5A),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (stock != null &&
+                                        stock > 0 &&
+                                        stock <= lowAlert)
+                                      PositionedDirectional(
+                                        bottom: 6,
+                                        start: 6,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.orange.shade900
+                                                .withValues(alpha: 0.9),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            s.onlyLeftBadge(stock),
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                               const SizedBox(height: 8),
-                              Text(name),
-                              Text('\$$price'),
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF1D1B17),
+                                ),
+                              ),
+                              Text(
+                                s.currency(priceNum),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF8B6F5A),
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -260,5 +386,51 @@ class MenuScreen extends StatelessWidget {
       default:
         return Icons.grid_view_rounded;
     }
+  }
+}
+
+class _HiddenStaffTrigger extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTriggered;
+
+  const _HiddenStaffTrigger({
+    required this.child,
+    required this.onTriggered,
+  });
+
+  @override
+  State<_HiddenStaffTrigger> createState() => _HiddenStaffTriggerState();
+}
+
+class _HiddenStaffTriggerState extends State<_HiddenStaffTrigger> {
+  static const int _requiredTaps = 5;
+  static const Duration _tapResetWindow = Duration(seconds: 2);
+
+  int _tapCount = 0;
+  DateTime? _lastTapAt;
+
+  void _handleTap() {
+    final now = DateTime.now();
+    if (_lastTapAt == null || now.difference(_lastTapAt!) > _tapResetWindow) {
+      _tapCount = 0;
+    }
+    _tapCount++;
+    _lastTapAt = now;
+
+    if (_tapCount >= _requiredTaps) {
+      _tapCount = 0;
+      _lastTapAt = null;
+      HapticFeedback.mediumImpact();
+      widget.onTriggered();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      child: widget.child,
+    );
   }
 }

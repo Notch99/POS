@@ -27,15 +27,6 @@ class Navbar extends StatelessWidget {
             _buildSvgItem('assets/icons/menu.svg', s.menu, cubit.currentIndex == 0),
             _buildSvgItem('assets/icons/cart.svg', s.cart, cubit.currentIndex == 1),
             _buildSvgItem('assets/icons/orders.svg', s.orders, cubit.currentIndex == 2),
-            BottomNavigationBarItem(
-              icon: Icon(
-                Icons.point_of_sale_outlined,
-                color: cubit.currentIndex == 3
-                    ? _selectedColor
-                    : _unselectedColor,
-              ),
-              label: s.staffPos,
-            ),
           ],
         );
       },

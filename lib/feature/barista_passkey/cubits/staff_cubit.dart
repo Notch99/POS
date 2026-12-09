@@ -1,6 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../core/supabase/supabase_config.dart';
 
 part 'staff_state.dart';
 
@@ -16,11 +16,11 @@ class StaffCubit extends Cubit<StaffState> {
   Future<void> fetchStaff() async {
     emit(StaffLoading());
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('staff')
-          .orderBy('order')
-          .get();
-      staffList = snapshot.docs.map((doc) => doc.data()).toList();
+      final rows = await SupabaseConfig.client
+          .from('staff')
+          .select()
+          .order('order', ascending: true);
+      staffList = rows.map((doc) => Map<String, dynamic>.from(doc)).toList();
       if (!isClosed) {
         emit(StaffLoaded(staffList));
       }

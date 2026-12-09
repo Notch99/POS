@@ -4,9 +4,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 part 'cart_state.dart';
 
 class CartItem {
+  final String productId;
   final String name;
+  final String category;
   final String image;
   final double unitPrice;
+  final double? unitCost;
+  final double taxRate;
   int quantity;
   final String size;
   final String roast;
@@ -17,9 +21,13 @@ class CartItem {
   final String? customSummary;
 
   CartItem({
+    this.productId = '',
     required this.name,
+    this.category = '',
     required this.image,
     required this.unitPrice,
+    this.unitCost,
+    this.taxRate = 0.0,
     required this.quantity,
     this.size = 'Standard',
     this.roast = '',
@@ -31,6 +39,14 @@ class CartItem {
   });
 
   double get totalPrice => unitPrice * quantity;
+
+  double get totalTax => totalPrice * (taxRate / 100.0);
+
+  double get effectiveUnitCost => unitCost ?? (unitPrice * 0.35);
+
+  double get totalCost => effectiveUnitCost * quantity;
+
+  double get totalProfit => totalPrice - totalCost;
 
   String get customizationSummary {
     if (customSummary != null && customSummary!.isNotEmpty) {
@@ -50,7 +66,7 @@ class CartCubit extends Cubit<CartState> {
   double get subtotal =>
       items.fold(0, (sum, item) => sum + item.totalPrice);
 
-  double get tax => subtotal * 0.05;
+  double get tax => items.fold(0.0, (sum, item) => sum + item.totalTax);
 
   double get total => subtotal + tax;
 
@@ -60,6 +76,7 @@ class CartCubit extends Cubit<CartState> {
     final existingIndex = items.indexWhere(
       (item) =>
           item.name == newItem.name &&
+          item.taxRate == newItem.taxRate &&
           item.size == newItem.size &&
           item.roast == newItem.roast &&
           item.milk == newItem.milk &&

@@ -10,4 +10,7 @@ class MenuSuccess extends MenuState{
   final List<Map<String, dynamic>> products;
   MenuSuccess(this.products);
 }
-class MenuError extends MenuState{}
+class MenuError extends MenuState {
+  final String message;
+  MenuError([this.message = '']);
+}

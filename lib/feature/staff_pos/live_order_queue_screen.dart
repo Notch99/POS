@@ -51,25 +51,27 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.liveOrderQueue,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                              color: _darkText,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.liveOrderQueue,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: _darkText,
+                              ),
                             ),
-                          ),
-                          Text(
-                            '${orders.length} total orders synced with Firebase',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              color: _mutedText,
+                            Text(
+                              s.totalOrdersSynced(orders.length),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                color: _mutedText,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -86,7 +88,7 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                 radius: 3.5, backgroundColor: _green),
                             const SizedBox(width: 5),
                             Text(
-                              'Live',
+                              s.live,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
@@ -123,7 +125,7 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                   child: displayed.isEmpty
                       ? Center(
                           child: Text(
-                            'No orders in this queue',
+                            s.noOrdersInQueue,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14,
                               color: _mutedText,
@@ -170,7 +172,7 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                         Row(
                                           children: [
                                             Text(
-                                              'Order ${order.code}',
+                                              s.orderCodeLabel(order.code),
                                               style: GoogleFonts.plusJakartaSans(
                                                 fontSize: 16,
                                                 fontWeight: FontWeight.w700,
@@ -192,12 +194,7 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                                     BorderRadius.circular(10),
                                               ),
                                               child: Text(
-                                                order.status == 'new'
-                                                    ? '• Just Now'
-                                                    : (order.status ==
-                                                            'preparing'
-                                                        ? '• Brewing'
-                                                        : '• Ready'),
+                                                s.queueStatusBadge(order.status),
                                                 style:
                                                     GoogleFonts.plusJakartaSans(
                                                   fontSize: 10.5,
@@ -215,7 +212,7 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                               CrossAxisAlignment.end,
                                           children: [
                                             Text(
-                                              '\$${order.total.toStringAsFixed(2)}',
+                                              s.currency(order.total),
                                               style: GoogleFonts.plusJakartaSans(
                                                 fontSize: 16,
                                                 fontWeight: FontWeight.w700,
@@ -223,7 +220,8 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                               ),
                                             ),
                                             Text(
-                                              order.paymentMethod,
+                                              s.translatePaymentMethod(
+                                                  order.paymentMethod),
                                               style: GoogleFonts.plusJakartaSans(
                                                 fontSize: 10.5,
                                                 color: _mutedText,
@@ -234,8 +232,17 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                       ],
                                     ),
                                     const SizedBox(height: 10),
-                                    ...order.items.map(
-                                      (item) => Padding(
+                                    ...order.items.map((item) {
+                                      final details = [
+                                        item.size,
+                                        item.milk,
+                                        item.temperature,
+                                      ]
+                                          .where((v) => v.trim().isNotEmpty)
+                                          .map(s.translateOption)
+                                          .join(' • ');
+
+                                      return Padding(
                                         padding:
                                             const EdgeInsets.only(bottom: 8),
                                         child: Row(
@@ -279,21 +286,22 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                                       color: _darkText,
                                                     ),
                                                   ),
-                                                  Text(
-                                                    '${item.size} • ${item.milk} • ${item.temperature}',
-                                                    style: GoogleFonts
-                                                        .plusJakartaSans(
-                                                      fontSize: 11,
-                                                      color: _mutedText,
+                                                  if (details.isNotEmpty)
+                                                    Text(
+                                                      details,
+                                                      style: GoogleFonts
+                                                          .plusJakartaSans(
+                                                        fontSize: 11,
+                                                        color: _mutedText,
+                                                      ),
                                                     ),
-                                                  ),
                                                 ],
                                               ),
                                             ),
                                           ],
                                         ),
-                                      ),
-                                    ),
+                                      );
+                                    }),
                                     const SizedBox(height: 8),
                                     if (order.status == 'new')
                                       Row(
@@ -363,10 +371,11 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
                                                 .showSnackBar(
                                               SnackBar(
                                                 content: Text(
-                                                    '${order.code} → ${s.ready}'),
+                                                  s.orderReadyToast(order.code),
+                                                ),
                                                 backgroundColor: _green,
                                                 duration:
-                                                    const Duration(seconds: 1),
+                                                    const Duration(seconds: 2),
                                               ),
                                             );
                                           },
@@ -415,12 +424,15 @@ class _LiveOrderQueueScreenState extends State<LiveOrderQueueScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                label,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: active ? Colors.white : _darkText,
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: active ? Colors.white : _darkText,
+                  ),
                 ),
               ),
               const SizedBox(width: 5),

@@ -26,7 +26,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     super.dispose();
   }
 
-  void _onBarcodeDetected(BarcodeCapture capture) {
+  void _onBarcodeDetected(BarcodeCapture capture, AppStrings s) {
     if (_handled) return;
     final raw = capture.barcodes.firstOrNull?.rawValue;
     if (raw == null || raw.trim().isEmpty) return;
@@ -45,7 +45,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Order not found: $raw'),
+          content: Text(s.orderNotFoundWithCode(raw)),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -55,24 +55,24 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     }
   }
 
-  Future<void> _manualEntryDialog() async {
+  Future<void> _manualEntryDialog(AppStrings s) async {
     final codeCtrl = TextEditingController();
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: _bgColor,
         title: Text(
-          'Enter Order Code',
+          s.enterOrderCode,
           style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
         ),
         content: TextField(
           controller: codeCtrl,
-          decoration: const InputDecoration(hintText: 'e.g. #A-248 or 248'),
+          decoration: InputDecoration(hintText: s.orderCodeHint),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(s.cancel),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: _brown),
@@ -91,11 +91,14 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Order not found')),
+                  SnackBar(content: Text(s.orderNotFound)),
                 );
               }
             },
-            child: const Text('Open', style: TextStyle(color: Colors.white)),
+            child: Text(
+              s.openLabel,
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -124,7 +127,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.keyboard),
-            onPressed: _manualEntryDialog,
+            onPressed: () => _manualEntryDialog(s),
           ),
         ],
       ),
@@ -132,7 +135,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
         children: [
           MobileScanner(
             controller: _controller,
-            onDetect: _onBarcodeDetected,
+            onDetect: (capture) => _onBarcodeDetected(capture, s),
           ),
           Center(
             child: Container(
@@ -157,9 +160,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  s.isAr
-                      ? 'وجّه الكاميرا نحو QR Code الخاص بالطلب'
-                      : 'Point camera at the customer order QR code',
+                  s.pointCameraQr,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,

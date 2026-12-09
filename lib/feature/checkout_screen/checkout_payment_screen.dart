@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/localization/locale_cubit.dart';
+import '../../core/notifications/notification_service.dart';
 import '../cart_screen/cubits/cart_cubit.dart';
 import '../orders_screen/cubits/orders_cubit.dart';
 import '../orders_screen/orders_screen.dart';
@@ -20,17 +22,49 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
   static const _mutedText = Color(0xFF7C6C60);
   static const _green = Color(0xFF2E7D32);
 
-  String _contactName = 'Alex Morgan';
-  String _contactPhone = '+1 (555) 382-9102';
-  String _contactEmail = 'alex.m@example.com';
+  static const _prefsContactNameKey = 'customer_pickup_name';
+  static const _prefsContactPhoneKey = 'customer_pickup_phone';
+  static const _prefsContactEmailKey = 'customer_pickup_email';
+
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
 
   String _paymentMethod = 'card'; // 'card' | 'cash'
   bool _showDetails = false;
+  bool _isSubmitting = false;
+  String _idempotencyKey = OrdersCubit.generateIdempotencyKey();
   double _discountRate = 0.0;
   final TextEditingController _promoController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _loadSavedContact();
+  }
+
+  Future<void> _loadSavedContact() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _nameController.text = prefs.getString(_prefsContactNameKey) ?? '';
+      _phoneController.text = prefs.getString(_prefsContactPhoneKey) ?? '';
+      _emailController.text = prefs.getString(_prefsContactEmailKey) ?? '';
+    });
+  }
+
+  Future<void> _saveContactPrefs(String name, String phone, String email) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsContactNameKey, name);
+    await prefs.setString(_prefsContactPhoneKey, phone);
+    await prefs.setString(_prefsContactEmailKey, email);
+  }
+
+  @override
   void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
     _promoController.dispose();
     super.dispose();
   }
@@ -56,62 +90,12 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     }
   }
 
-  Future<void> _editContactDialog() async {
-    final nameCtrl = TextEditingController(text: _contactName);
-    final phoneCtrl = TextEditingController(text: _contactPhone);
-    final emailCtrl = TextEditingController(text: _contactEmail);
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: _bgColor,
-        title: Text(
-          'Edit Pickup Contact',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            TextField(
-              controller: phoneCtrl,
-              decoration: const InputDecoration(labelText: 'Phone'),
-            ),
-            TextField(
-              controller: emailCtrl,
-              decoration: const InputDecoration(labelText: 'Email'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: _brown),
-            onPressed: () {
-              setState(() {
-                _contactName = nameCtrl.text.trim().isEmpty
-                    ? _contactName
-                    : nameCtrl.text.trim();
-                _contactPhone = phoneCtrl.text.trim().isEmpty
-                    ? _contactPhone
-                    : phoneCtrl.text.trim();
-                _contactEmail = emailCtrl.text.trim().isEmpty
-                    ? _contactEmail
-                    : emailCtrl.text.trim();
-              });
-              Navigator.pop(ctx);
-            },
-            child: const Text('Save', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
+  void _clearContactFields() {
+    setState(() {
+      _nameController.clear();
+      _phoneController.clear();
+      _emailController.clear();
+    });
   }
 
   @override
@@ -120,7 +104,8 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     final cartCubit = context.watch<CartCubit>();
     final subtotal = cartCubit.subtotal;
     final discount = subtotal * _discountRate;
-    final tax = (subtotal - discount) * 0.05;
+    final rawTax = cartCubit.tax;
+    final tax = subtotal > 0 ? rawTax * ((subtotal - discount) / subtotal) : 0.0;
     final totalDue = (subtotal - discount) + tax;
 
     return Scaffold(
@@ -245,7 +230,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                                 ),
                               ),
                               Text(
-                                '${cartCubit.totalCount} handcrafted items • \$${totalDue.toStringAsFixed(2)}',
+                                '${cartCubit.totalCount} ${s.itemsSelected} • ${s.currency(totalDue)}',
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11.5,
                                   color: _mutedText,
@@ -289,7 +274,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                                 ),
                               ),
                               Text(
-                                '\$${item.totalPrice.toStringAsFixed(2)}',
+                                s.currency(item.totalPrice),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -316,6 +301,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -329,7 +315,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'Pickup Contact',
+                            s.pickupContact,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -339,9 +325,9 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                         ],
                       ),
                       GestureDetector(
-                        onTap: _editContactDialog,
+                        onTap: _clearContactFields,
                         child: Text(
-                          'Edit',
+                          s.isAr ? 'مسح' : 'Clear',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -352,21 +338,34 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFDF8F2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        _contactRow('Name', _contactName),
-                        const SizedBox(height: 6),
-                        _contactRow('Phone', _contactPhone),
-                        const SizedBox(height: 6),
-                        _contactRow('Receipt to', _contactEmail),
-                      ],
-                    ),
+                  _contactField(
+                    controller: _nameController,
+                    label: s.name,
+                    hint: s.isAr ? 'اكتب اسمك الكامل' : 'Enter your name',
+                    icon: Icons.person_outline,
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 10),
+                  _contactField(
+                    controller: _phoneController,
+                    label: s.phone,
+                    hint: s.isAr ? 'مثال: 01012345678' : 'e.g. 01012345678',
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 10),
+                  _contactField(
+                    controller: _emailController,
+                    label: s.isAr
+                        ? '${s.receiptTo} (اختياري)'
+                        : '${s.receiptTo} (optional)',
+                    hint: s.isAr
+                        ? 'البريد الإلكتروني لإرسال الإيصال'
+                        : 'Email for receipt',
+                    icon: Icons.email_outlined,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.done,
                   ),
                 ],
               ),
@@ -616,26 +615,28 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                   ),
                   const SizedBox(height: 12),
                   _breakdownRow(
-                    'Subtotal',
-                    '\$${subtotal.toStringAsFixed(2)}',
+                    s.subtotal,
+                    s.currency(subtotal),
                   ),
-                  const SizedBox(height: 6),
-                  _breakdownRow(
-                    'Sales Tax & Roastery Levy',
-                    '\$${tax.toStringAsFixed(2)}',
-                  ),
+                  if (tax > 0) ...[
+                    const SizedBox(height: 6),
+                    _breakdownRow(
+                      s.taxLabel,
+                      s.currency(tax),
+                    ),
+                  ],
                   if (discount > 0) ...[
                     const SizedBox(height: 6),
                     _breakdownRow(
-                      'Promo Discount (10%)',
-                      '-\$${discount.toStringAsFixed(2)}',
+                      '${s.discountsGivenLabel} (10%)',
+                      '-${s.currency(discount)}',
                       color: _green,
                     ),
                   ],
                   const SizedBox(height: 6),
                   _breakdownRow(
-                    'Reusable Cup Credit',
-                    '-\$0.00',
+                    s.isAr ? 'رصيد الكوب القابل لإعادة الاستخدام' : 'Reusable Cup Credit',
+                    '-${s.currency(0)}',
                     color: _green,
                   ),
                   const SizedBox(height: 12),
@@ -652,7 +653,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Total Due',
+                              s.totalDue,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
@@ -660,7 +661,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                               ),
                             ),
                             Text(
-                              'Includes all local taxes',
+                              s.isAr ? 'شامل الضرائب' : 'Includes all local taxes',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10.5,
                                 color: _mutedText,
@@ -669,7 +670,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                           ],
                         ),
                         Text(
-                          '\$${totalDue.toStringAsFixed(2)}',
+                          s.currency(totalDue),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
@@ -690,30 +691,89 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: cartCubit.items.isEmpty
+                onPressed: cartCubit.items.isEmpty || _isSubmitting
                     ? null
                     : () async {
-                        await context.read<OrdersCubit>().placeOrder(
-                              items: cartCubit.items,
-                              total: totalDue,
-                              paymentMethod: _paymentMethod == 'card'
-                                  ? 'Credit / Debit Card'
-                                  : 'Cash at Counter',
-                              customerName: _contactName,
+                        final customerName = _nameController.text.trim();
+                        final customerPhone = _phoneController.text.trim();
+                        final customerEmail = _emailController.text.trim();
+                        if (customerName.isEmpty || customerPhone.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                s.isAr
+                                    ? 'من فضلك أدخل الاسم ورقم الهاتف للاستلام'
+                                    : 'Please enter your name and phone number for pickup',
+                              ),
+                              backgroundColor: Colors.red.shade700,
+                            ),
+                          );
+                          return;
+                        }
+                        setState(() => _isSubmitting = true);
+                        try {
+                          await _saveContactPrefs(
+                            customerName,
+                            customerPhone,
+                            customerEmail,
+                          );
+                          if (!NotificationService
+                              .instance.permissionGranted.value) {
+                            await NotificationService.instance
+                                .requestPermission();
+                          }
+                          if (!context.mounted) return;
+                          await context.read<OrdersCubit>().placeOrder(
+                                items: cartCubit.items,
+                                total: totalDue,
+                                discount: discount,
+                                paymentMethod: _paymentMethod == 'card'
+                                    ? 'Credit / Debit Card'
+                                    : 'Cash at Counter',
+                                customerName: customerName,
+                                customerPhone: customerPhone,
+                                customerEmail: customerEmail,
+                                idempotencyKey: _idempotencyKey,
+                              );
+                          cartCubit.clearCart();
+                          _idempotencyKey = OrdersCubit.generateIdempotencyKey();
+                          if (!context.mounted) return;
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const OrdersScreen(showBackButton: true),
+                            ),
+                          );
+                        } catch (_) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(s.orderFailedRetry),
+                                backgroundColor: Colors.red.shade700,
+                              ),
                             );
-                        cartCubit.clearCart();
-                        if (!context.mounted) return;
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const OrdersScreen(showBackButton: true),
-                          ),
-                        );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() => _isSubmitting = false);
+                          }
+                        }
                       },
-                icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                icon: _isSubmitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.shopping_bag_outlined, size: 18),
                 label: Text(
-                  '${s.confirmAndPay} \$${totalDue.toStringAsFixed(2)}',
+                  _isSubmitting
+                      ? s.confirmingOrder
+                      : '${s.confirmAndPay} • ${s.currency(totalDue)}',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -778,23 +838,55 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     );
   }
 
-  Widget _contactRow(String label, String value) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.plusJakartaSans(fontSize: 12, color: _mutedText),
+  Widget _contactField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+    TextInputAction? textInputAction,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      style: GoogleFonts.plusJakartaSans(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+        color: _darkText,
+      ),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        labelStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 12.5,
+          color: _mutedText,
         ),
-        Text(
-          value,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: _darkText,
-          ),
+        hintStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 12.5,
+          color: const Color(0xFFB3A79C),
         ),
-      ],
+        prefixIcon: Icon(icon, size: 18, color: _brown),
+        filled: true,
+        fillColor: const Color(0xFFFDF8F2),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE8DDD2)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE8DDD2)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _brown, width: 1.5),
+        ),
+      ),
     );
   }
 

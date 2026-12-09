@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'package:bloc/bloc.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/supabase/supabase_config.dart';
 
 part 'menu_state.dart';
 
@@ -17,32 +17,41 @@ class MenuCubit extends Cubit<MenuState> {
   Future<void> getData() async {
     emit(MenuLoading());
     try {
-      final catData = await FirebaseFirestore.instance
-          .collection('categories')
-          .orderBy('order')
-          .get();
+      final catRows = await SupabaseConfig.client
+          .from('categories')
+          .select()
+          .order('order', ascending: true);
       categories = [
         {'name': 'All'},
-        ...catData.docs.map((e) => e.data()),
+        ...catRows.map((e) => Map<String, dynamic>.from(e)),
       ];
 
-      _productsSub?.cancel();
-      _productsSub = FirebaseFirestore.instance
-          .collection('products')
-          .snapshots()
-          .listen((snapshot) {
-        products = snapshot.docs.map((e) {
-          final data = Map<String, dynamic>.from(e.data());
-          data['id'] = e.id;
-          return data;
-        }).toList();
-        if (!isClosed) {
-          _applyFilters();
-        }
-      });
+      final prodRows = await SupabaseConfig.client
+          .from('products')
+          .select();
+      products = prodRows.map((e) => Map<String, dynamic>.from(e)).toList();
+      if (!isClosed) {
+        _applyFilters();
+      }
+
+      await _productsSub?.cancel();
+      _productsSub = SupabaseConfig.client
+          .from('products')
+          .stream(primaryKey: ['id'])
+          .listen(
+        (rows) {
+          products = rows.map((e) => Map<String, dynamic>.from(e)).toList();
+          if (!isClosed) {
+            _applyFilters();
+          }
+        },
+        onError: (Object err) {
+          debugPrint('Products stream warning: $err');
+        },
+      );
     } catch (e) {
       if (!isClosed) {
-        emit(MenuError());
+        emit(MenuError(e.toString()));
       }
     }
   }

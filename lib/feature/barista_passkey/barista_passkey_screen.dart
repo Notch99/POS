@@ -23,16 +23,19 @@ class BaristaPasskeyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    final localeCubit = context.read<LocaleCubit>();
+
     return BlocProvider(
       create: (_) => StaffCubit()..fetchStaff(),
       child: BlocConsumer<StaffCubit, StaffState>(
-        listener: (context, state) {
+        listener: (context, state) async {
           if (state is StaffAuthenticated) {
-            final name = state.staff['name']?.toString() ?? 'Barista';
+            final name = state.staff['name']?.toString() ?? s.staffFallback;
             final role = state.staff['role']?.toString() ?? '';
             final level = (state.staff['level'] as num?)?.toInt() ?? 1;
-            final station = context.read<StaffCubit>().selectedStation;
-            Navigator.push(
+            final staffCubit = context.read<StaffCubit>();
+            final station = staffCubit.selectedStation;
+            await Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (_) => PosDashboardScreen(
@@ -43,10 +46,13 @@ class BaristaPasskeyScreen extends StatelessWidget {
                 ),
               ),
             );
+            if (context.mounted) {
+              staffCubit.fetchStaff();
+            }
           } else if (state is StaffPinError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message),
+                content: Text(s.incorrectPin),
                 backgroundColor: Colors.red.shade700,
               ),
             );
@@ -64,9 +70,12 @@ class BaristaPasskeyScreen extends StatelessWidget {
                     )
                   : state is StaffError
                       ? Center(
-                          child: Text(
-                            'Failed to load staff: ${state.message}',
-                            textAlign: TextAlign.center,
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              s.failedToLoadStaff(state.message),
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         )
                       : SingleChildScrollView(
@@ -78,64 +87,124 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  GestureDetector(
-                                    onTap: () => Navigator.pop(context),
-                                    child: Row(
-                                      children: [
-                                        const CircleAvatar(
-                                          radius: 4,
-                                          backgroundColor: _green,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'POS 01 • ${cubit.selectedStation}',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w500,
-                                            color: _mutedText,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  PopupMenuButton<String>(
-                                    onSelected: cubit.changeStation,
-                                    itemBuilder: (_) => _stations
-                                        .map(
-                                          (s) => PopupMenuItem(
-                                            value: s,
-                                            child: Text(s),
-                                          ),
-                                        )
-                                        .toList(),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFEDE4DA),
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
+                                  Flexible(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => Navigator.maybePop(context),
                                       child: Row(
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Text(
-                                            'Change Station',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: _darkText,
+                                          if (Navigator.canPop(context)) ...[
+                                            const Icon(
+                                              Icons.arrow_back_ios_new_rounded,
+                                              size: 14,
+                                              color: _mutedText,
                                             ),
+                                            const SizedBox(width: 6),
+                                          ],
+                                          const CircleAvatar(
+                                            radius: 4,
+                                            backgroundColor: _green,
                                           ),
-                                          const SizedBox(width: 3),
-                                          const Icon(
-                                            Icons.keyboard_arrow_down,
-                                            size: 14,
-                                            color: _darkText,
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              '${s.pos01} • ${s.translateStation(cubit.selectedStation)}',
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: _mutedText,
+                                              ),
+                                            ),
                                           ),
                                         ],
                                       ),
                                     ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      GestureDetector(
+                                        onTap: localeCubit.toggleLanguage,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF3EAE0),
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.language,
+                                                size: 13,
+                                                color: _brown,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                localeCubit.isArabic
+                                                    ? 'EN'
+                                                    : 'عربي',
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: _brown,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      PopupMenuButton<String>(
+                                        onSelected: cubit.changeStation,
+                                        itemBuilder: (_) => _stations
+                                            .map(
+                                              (st) => PopupMenuItem(
+                                                value: st,
+                                                child:
+                                                    Text(s.translateStation(st)),
+                                              ),
+                                            )
+                                            .toList(),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFEDE4DA),
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Text(
+                                                s.changeStation,
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: _darkText,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              const Icon(
+                                                Icons.keyboard_arrow_down,
+                                                size: 14,
+                                                color: _darkText,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -158,11 +227,11 @@ class BaristaPasskeyScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                'ATELIER ROAST POS',
+                                s.atelierPosHeader,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
-                                  letterSpacing: 1.2,
+                                  letterSpacing: s.isAr ? 0 : 1.2,
                                   color: _mutedText,
                                 ),
                               ),
@@ -175,25 +244,6 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                   color: _darkText,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(
-                                    Icons.schedule,
-                                    size: 13,
-                                    color: _mutedText,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Morning Shift • 07:00 AM – 03:30 PM',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11.5,
-                                      color: _mutedText,
-                                    ),
-                                  ),
-                                ],
-                              ),
 
                               const SizedBox(height: 20),
 
@@ -203,16 +253,16 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'ROSTERED STAFF TODAY',
+                                    s.rosteredStaff,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.6,
+                                      letterSpacing: s.isAr ? 0 : 0.6,
                                       color: _mutedText,
                                     ),
                                   ),
                                   Text(
-                                    '${cubit.staffList.length} On Duty',
+                                    s.onDutyCount(cubit.staffList.length),
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -233,8 +283,8 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                       const SizedBox(width: 10),
                                   itemBuilder: (context, index) {
                                     final staff = cubit.staffList[index];
-                                    final name =
-                                        staff['name']?.toString() ?? 'Staff';
+                                    final name = staff['name']?.toString() ??
+                                        s.staffFallback;
                                     final role =
                                         staff['role']?.toString() ?? '';
                                     final level =
@@ -301,7 +351,7 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                                   ),
                                                 ),
                                                 Text(
-                                                  '$role • Lv.$level',
+                                                  '${s.translateStaffRole(role)} • ${s.levelShort(level)}',
                                                   style: GoogleFonts
                                                       .plusJakartaSans(
                                                     fontSize: 10.5,
@@ -357,7 +407,15 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
-                                            '${cubit.staffList.isNotEmpty ? cubit.staffList[cubit.selectedIndex]['name'] : 'Staff'} • Enter 4-Digit PIN',
+                                            s.pinPromptFor(
+                                              cubit.staffList.isNotEmpty
+                                                  ? (cubit.staffList[cubit
+                                                              .selectedIndex]
+                                                          ['name']
+                                                      ?.toString() ??
+                                                      s.staffFallback)
+                                                  : s.staffFallback,
+                                            ),
                                             style: GoogleFonts.plusJakartaSans(
                                               fontSize: 11.5,
                                               fontWeight: FontWeight.w600,
@@ -369,58 +427,68 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 16),
 
-                                    // 4 PIN Dots
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: List.generate(4, (i) {
-                                        final filled =
-                                            i < cubit.enteredPin.length;
-                                        return Container(
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                          ),
-                                          width: 12,
-                                          height: 12,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: filled
-                                                ? _brown
-                                                : const Color(0xFFE8DDD2),
-                                          ),
-                                        );
-                                      }),
+                                    // 4 PIN Dots (always LTR visual order)
+                                    Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: List.generate(4, (i) {
+                                          final filled =
+                                              i < cubit.enteredPin.length;
+                                          return Container(
+                                            margin: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            width: 12,
+                                            height: 12,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: filled
+                                                  ? _brown
+                                                  : const Color(0xFFE8DDD2),
+                                            ),
+                                          );
+                                        }),
+                                      ),
                                     ),
                                     const SizedBox(height: 18),
 
-                                    // Numeric Keypad
-                                    _keypadRow(cubit, ['1', '2', '3']),
-                                    const SizedBox(height: 10),
-                                    _keypadRow(cubit, ['4', '5', '6']),
-                                    const SizedBox(height: 10),
-                                    _keypadRow(cubit, ['7', '8', '9']),
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: _keypadAction(
-                                            Icons.backspace_outlined,
-                                            cubit.removeDigit,
+                                    // Numeric Keypad (always LTR digits 1-2-3 left-to-right)
+                                    Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Column(
+                                        children: [
+                                          _keypadRow(cubit, ['1', '2', '3']),
+                                          const SizedBox(height: 10),
+                                          _keypadRow(cubit, ['4', '5', '6']),
+                                          const SizedBox(height: 10),
+                                          _keypadRow(cubit, ['7', '8', '9']),
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: _keypadAction(
+                                                  Icons.backspace_outlined,
+                                                  cubit.removeDigit,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: _keypadDigit(cubit, '0'),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: _keypadAction(
+                                                  Icons.contactless_outlined,
+                                                  () {},
+                                                  iconColor: _brown,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: _keypadDigit(cubit, '0'),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: _keypadAction(
-                                            Icons.contactless_outlined,
-                                            () {},
-                                            iconColor: _brown,
-                                          ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
 
                                     const SizedBox(height: 14),
@@ -458,7 +526,7 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                               ),
                                               const SizedBox(width: 8),
                                               Text(
-                                                'Clock-in for active shift',
+                                                s.clockIn,
                                                 style:
                                                     GoogleFonts.plusJakartaSans(
                                                   fontSize: 11.5,
@@ -477,7 +545,7 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                             ),
                                             const SizedBox(width: 4),
                                             Text(
-                                              'Synced',
+                                              s.synced,
                                               style:
                                                   GoogleFonts.plusJakartaSans(
                                                 fontSize: 11.5,
@@ -527,116 +595,6 @@ class BaristaPasskeyScreen extends StatelessWidget {
                                       const Icon(Icons.arrow_forward, size: 17),
                                     ],
                                   ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // Offline Mode & Manager Passcode
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.wifi_off,
-                                        size: 13,
-                                        color: _mutedText,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'Offline Mode',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 11.5,
-                                          color: _mutedText,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.key_outlined,
-                                        size: 13,
-                                        color: _mutedText,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'Manager Passcode',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 11.5,
-                                          color: _mutedText,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // Barista Smart Badge
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF3E6D8),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Icon(
-                                        Icons.badge_outlined,
-                                        size: 20,
-                                        color: _brown,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Barista Smart Badge',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: _darkText,
-                                            ),
-                                          ),
-                                          Text(
-                                            'Hold RFID ring or tag over camera',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 10.5,
-                                              color: _mutedText,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(
-                                      Icons.wifi_tethering,
-                                      size: 18,
-                                      color: _brown,
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              const SizedBox(height: 12),
-                              Text(
-                                'Kitchen Display System (KDS) & Roastery sync online • Shift #402',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 10,
-                                  color: _mutedText,
                                 ),
                               ),
                             ],

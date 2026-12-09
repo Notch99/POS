@@ -1,30 +1,50 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:pos/app.dart';
+import 'package:pos/core/localization/locale_cubit.dart';
+import 'package:pos/feature/navbar/cubits/cubit/navbar_cubit.dart';
+import 'package:pos/feature/navbar/navbar.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Navbar hides Staff POS tab and keeps only 3 customer tabs', (
+    WidgetTester tester,
+  ) async {
+    final localeCubit = LocaleCubit();
+    final navbarCubit = NavbarCubit();
+    addTearDown(localeCubit.close);
+    addTearDown(navbarCubit.close);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: localeCubit),
+          BlocProvider.value(value: navbarCubit),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(bottomNavigationBar: Navbar()),
+        ),
+      ),
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    final bottomNav = tester.widget<BottomNavigationBar>(
+      find.byType(BottomNavigationBar),
+    );
+    expect(bottomNav.items.length, 3);
+    expect(find.text('Menu'), findsOneWidget);
+    expect(find.text('Cart'), findsOneWidget);
+    expect(find.text('Orders'), findsOneWidget);
+    expect(find.text('Staff POS'), findsNothing);
+    expect(find.byIcon(Icons.point_of_sale_outlined), findsNothing);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('NavbarCubit clamps out-of-bounds tab indices safely', () {
+    final navbarCubit = NavbarCubit();
+    addTearDown(navbarCubit.close);
+
+    navbarCubit.changeIndex(3);
+    expect(navbarCubit.currentIndex, 2);
+
+    navbarCubit.changeIndex(-1);
+    expect(navbarCubit.currentIndex, 0);
   });
 }

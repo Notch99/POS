@@ -199,7 +199,7 @@ class CartScreen extends StatelessWidget {
                                           MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text(
-                                          '\$${item.totalPrice.toStringAsFixed(2)}',
+                                          s.currency(item.totalPrice),
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w700,
@@ -274,13 +274,15 @@ class CartScreen extends StatelessWidget {
                       children: [
                         _summaryRow(
                           s.subtotal,
-                          '\$${cubit.subtotal.toStringAsFixed(2)}',
+                          s.currency(cubit.subtotal),
                         ),
-                        const SizedBox(height: 8),
-                        _summaryRow(
-                          s.tax5,
-                          '\$${cubit.tax.toStringAsFixed(2)}',
-                        ),
+                        if (cubit.tax > 0) ...[
+                          const SizedBox(height: 8),
+                          _summaryRow(
+                            s.taxLabel,
+                            s.currency(cubit.tax),
+                          ),
+                        ],
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 12),
                           child: Divider(color: Color(0xFFF0E7DD), height: 1),
@@ -297,7 +299,7 @@ class CartScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '\$${cubit.total.toStringAsFixed(2)}',
+                              s.currency(cubit.total),
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,

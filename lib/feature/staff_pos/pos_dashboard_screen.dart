@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/localization/locale_cubit.dart';
+import '../../core/supabase/supabase_config.dart';
 import '../orders_screen/cubits/orders_cubit.dart';
 import 'live_order_queue_screen.dart';
 import 'menu_stock_screen.dart';
 import 'order_expedite_screen.dart';
 import 'qr_scanner_screen.dart';
 import 'sales_reports_screen.dart';
+import 'staff_management_screen.dart';
 import 'staff_new_order_screen.dart';
 
 class PosDashboardScreen extends StatefulWidget {
@@ -40,12 +42,16 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    final localeCubit = context.read<LocaleCubit>();
+
     final pages = <Widget>[
       _buildDashboardBody(s),
       LiveOrderQueueScreen(baristaLevel: widget.baristaLevel),
       if (widget.baristaLevel >= 2)
         MenuStockScreen(baristaLevel: widget.baristaLevel),
       if (widget.baristaLevel >= 3) const SalesReportsScreen(),
+      if (widget.baristaLevel >= 3)
+        StaffManagementScreen(currentBaristaName: widget.baristaName),
     ];
 
     final navItems = <BottomNavigationBarItem>[
@@ -62,11 +68,16 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
           icon: const Icon(Icons.inventory_2_outlined),
           label: s.stock,
         ),
-      if (widget.baristaLevel >= 3)
+      if (widget.baristaLevel >= 3) ...[
         BottomNavigationBarItem(
           icon: const Icon(Icons.bar_chart_outlined),
           label: s.reports,
         ),
+        BottomNavigationBarItem(
+          icon: const Icon(Icons.group_outlined),
+          label: s.staffTeam,
+        ),
+      ],
     ];
 
     final safeIndex = _tabIndex >= pages.length ? 0 : _tabIndex;
@@ -86,7 +97,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
             Row(
               children: [
                 Text(
-                  'Atelier Roast',
+                  s.brandName,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -96,18 +107,22 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                 const SizedBox(width: 6),
                 const CircleAvatar(radius: 2.5, backgroundColor: _brown),
                 const SizedBox(width: 6),
-                Text(
-                  'Lv.${widget.baristaLevel} • ${widget.baristaRole}',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: _brown,
+                Flexible(
+                  child: Text(
+                    '${s.levelShort(widget.baristaLevel)} • ${s.translateStaffRole(widget.baristaRole)}',
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: _brown,
+                    ),
                   ),
                 ),
               ],
             ),
             Text(
-              'Downtown Roastery • ${widget.baristaName}',
+              '${s.branchName} • ${widget.baristaName}',
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11,
                 color: _mutedText,
@@ -115,6 +130,39 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
             ),
           ],
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: GestureDetector(
+              onTap: localeCubit.toggleLanguage,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3EAE0),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.language, size: 14, color: _brown),
+                    const SizedBox(width: 4),
+                    Text(
+                      localeCubit.isArabic ? 'EN' : 'عربي',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _brown,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: pages[safeIndex],
       bottomNavigationBar: BottomNavigationBar(
@@ -134,7 +182,9 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
       builder: (context, state) {
         final orders = context.read<OrdersCubit>().allOrders;
         final totalOrders = orders.length;
-        final gross = orders.fold<double>(0, (s, o) => s + o.total);
+        final gross = orders.fold<double>(0, (acc, o) => acc + o.total);
+        final netProfit =
+            orders.fold<double>(0, (acc, o) => acc + o.netProfit);
         final pending = orders.where((o) => o.status == 'new').length;
         final preparing = orders.where((o) => o.status == 'preparing').length;
         final fulfilled = orders.where((o) => o.status == 'ready').length;
@@ -167,7 +217,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'POS TERMINAL 01 • Live Sync',
+                            s.posTerminalLiveSync,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
@@ -175,7 +225,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                             ),
                           ),
                           Text(
-                            '${widget.station} • ${widget.baristaName}',
+                            '${s.translateStation(widget.station)} • ${widget.baristaName}',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -200,7 +250,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                               radius: 3.5, backgroundColor: _green),
                           const SizedBox(width: 5),
                           Text(
-                            'Optimal',
+                            s.optimal,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -214,14 +264,94 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                 ),
               ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+
+              if (widget.baristaLevel >= 2)
+                StreamBuilder<List<Map<String, dynamic>>>(
+                  stream: SupabaseConfig.client
+                      .from('products')
+                      .stream(primaryKey: ['id']),
+                  builder: (context, prodSnap) {
+                    final docs = prodSnap.data ?? const [];
+                    int outCount = 0;
+                    int lowCount = 0;
+                    for (final data in docs) {
+                      final isAvail = data['isAvailable'] as bool? ?? true;
+                      final stock = (data['stock'] as num?)?.toInt() ??
+                          (isAvail ? 25 : 0);
+                      final lowAlert =
+                          (data['lowStockAlert'] as num?)?.toInt() ?? 8;
+                      if (!isAvail || stock <= 0) {
+                        outCount++;
+                      } else if (stock <= lowAlert) {
+                        lowCount++;
+                      }
+                    }
+                    if (outCount == 0 && lowCount == 0) {
+                      return const SizedBox.shrink();
+                    }
+                    final isCritical = outCount > 0;
+                    return GestureDetector(
+                      onTap: () => setState(() => _tabIndex = 2),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isCritical
+                              ? const Color(0xFFFDECEC)
+                              : const Color(0xFFFFF4E6),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isCritical
+                                ? Colors.red.shade200
+                                : Colors.orange.shade200,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 19,
+                              color: isCritical
+                                  ? Colors.red.shade700
+                                  : Colors.orange.shade900,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                s.stockAlertBanner(outCount, lowCount),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _darkText,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_ios,
+                              size: 13,
+                              color: isCritical
+                                  ? Colors.red.shade700
+                                  : Colors.orange.shade900,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+              const SizedBox(height: 4),
 
               Text(
-                'QUICK TERMINAL ACTIONS',
+                s.quickTerminalActions,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
+                  letterSpacing: s.isAr ? 0 : 0.6,
                   color: _mutedText,
                 ),
               ),
@@ -231,7 +361,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                   Expanded(
                     child: _actionBtn(
                       Icons.add_circle_outline,
-                      s.isAr ? 'طلب جديد' : '+ New Order',
+                      s.newOrderAction,
                       _brown,
                       Colors.white,
                       () {
@@ -248,7 +378,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                   Expanded(
                     child: _actionBtn(
                       Icons.qr_code_scanner,
-                      s.isAr ? 'مسح QR' : 'Scan QR',
+                      s.scanQrAction,
                       const Color(0xFFEAE0D5),
                       _darkText,
                       () {
@@ -266,7 +396,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                     Expanded(
                       child: _actionBtn(
                         Icons.inventory_2_outlined,
-                        "86'd Stock",
+                        s.stockAction,
                         const Color(0xFFEAE0D5),
                         _darkText,
                         () => setState(() => _tabIndex = 2),
@@ -278,7 +408,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                     Expanded(
                       child: _actionBtn(
                         Icons.bar_chart,
-                        'Reports',
+                        s.reportsAction,
                         const Color(0xFFEAE0D5),
                         _darkText,
                         () => setState(() => _tabIndex = 3),
@@ -287,15 +417,78 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                   ],
                 ],
               ),
+              if (widget.baristaLevel >= 3) ...[
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: () => setState(() => _tabIndex = 4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE8DDD2)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3EAE0),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.person_add_alt_1,
+                            size: 18,
+                            color: _brown,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.manageStaffTitle,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _darkText,
+                                ),
+                              ),
+                              Text(
+                                s.isAr
+                                    ? 'إضافة باريستا جديد أو تعديل الأرقام السرية بسهولة'
+                                    : 'Add baristas, set permissions & PINs',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  color: _mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_forward_ios,
+                          size: 14,
+                          color: _brown,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 18),
 
               Text(
-                'LIVE METRICS & STATION VOLUME',
+                s.liveMetricsTitle,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
+                  letterSpacing: s.isAr ? 0 : 0.6,
                   color: _mutedText,
                 ),
               ),
@@ -303,18 +496,22 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
               Row(
                 children: [
                   _metricBox(
-                    'Total Orders',
-                    '$totalOrders',
-                    '+\$${gross.toStringAsFixed(2)} gross',
+                    s.totalGrossSales,
+                    s.currency(gross),
+                    '${s.profitAmountShort(netProfit)} • $totalOrders',
                     _green,
+                    onTap: widget.baristaLevel >= 3
+                        ? () => setState(() => _tabIndex = 3)
+                        : null,
                   ),
                   const SizedBox(width: 10),
                   _metricBox(
-                    'Pending Queue',
+                    s.pendingQueue,
                     '$pending',
-                    'Awaiting acceptance',
+                    s.awaitingAcceptance,
                     _mutedText,
                     bg: const Color(0xFFF6EBE0),
+                    onTap: () => setState(() => _tabIndex = 1),
                   ),
                 ],
               ),
@@ -322,16 +519,16 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
               Row(
                 children: [
                   _metricBox(
-                    'In Preparation',
+                    s.inPrep,
                     '$preparing',
-                    'Espresso & oven queue',
+                    s.espressoOvenQueue,
                     _mutedText,
                   ),
                   const SizedBox(width: 10),
                   _metricBox(
-                    'Fulfilled',
+                    s.fulfilled,
                     '$fulfilled',
-                    'Ready for pickup',
+                    s.readyForPickupSub,
                     _green,
                   ),
                 ],
@@ -343,18 +540,18 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'RECENT RUSH ACTIVITY',
+                    s.recentActivity,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
+                      letterSpacing: s.isAr ? 0 : 0.6,
                       color: _mutedText,
                     ),
                   ),
                   GestureDetector(
                     onTap: () => setState(() => _tabIndex = 1),
                     child: Text(
-                      'View All (${orders.length})',
+                      s.viewAllCount(orders.length),
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -375,7 +572,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
-                    'No live orders in Firebase yet. Place an order from the Menu to see it here in real time!',
+                    s.noLiveOrdersYet,
                     textAlign: TextAlign.center,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
@@ -437,7 +634,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                                 Row(
                                   children: [
                                     Text(
-                                      'Ticket ${order.code}',
+                                      s.ticketLabel(order.code),
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
@@ -455,7 +652,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
-                                        order.status.toUpperCase(),
+                                        s.statusLabel(order.status),
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 9.5,
                                           fontWeight: FontWeight.w700,
@@ -466,7 +663,10 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                                   ],
                                 ),
                                 Text(
-                                  '${order.totalItems} items • ${order.customerName}',
+                                  s.itemsAndCustomer(
+                                    order.totalItems,
+                                    s.translateOption(order.customerName),
+                                  ),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11.5,
                                     color: _mutedText,
@@ -476,7 +676,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
                             ),
                           ),
                           Text(
-                            '\$${order.total.toStringAsFixed(2)}',
+                            s.currency(order.total),
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -505,7 +705,7 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(14),
@@ -516,6 +716,9 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
             const SizedBox(height: 6),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
@@ -534,43 +737,53 @@ class _PosDashboardScreenState extends State<PosDashboardScreen> {
     String sub,
     Color subColor, {
     Color bg = Colors.white,
+    VoidCallback? onTap,
   }) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11.5,
-                color: _mutedText,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11.5,
+                  color: _mutedText,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: _darkText,
+              const SizedBox(height: 6),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  color: _darkText,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              sub,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: subColor,
+              const SizedBox(height: 4),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: subColor,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

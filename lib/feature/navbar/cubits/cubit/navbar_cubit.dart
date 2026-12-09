@@ -8,8 +8,9 @@ class NavbarCubit extends Cubit<NavbarState> {
   int currentIndex = 0;
 
   void changeIndex(int index) {
-    if (currentIndex == index) return;
-    currentIndex = index;
+    final safeIndex = index.clamp(0, 2);
+    if (currentIndex == safeIndex) return;
+    currentIndex = safeIndex;
     emit(NavbarChanged(currentIndex));
   }
 }

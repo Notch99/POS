@@ -1,6 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/localization/locale_cubit.dart';
+import '../../core/supabase/supabase_config.dart';
 
 class AddProductScreen extends StatefulWidget {
   const AddProductScreen({super.key});
@@ -29,10 +30,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
         'https://commons.wikimedia.org/wiki/Special:FilePath/Flat_white_coffee_with_pretty_feather_pattern.jpg?width=600',
   );
   final _lowStockCtrl = TextEditingController(text: '10');
+  final _taxRateCtrl = TextEditingController(text: '14');
 
   String _selectedCategory = 'Coffee';
   String _processMethod = 'Washed';
   String _roastLevel = 'Med-Light';
+  bool _applyTax = false;
   bool _autoTrack = true;
   int _inStock = 45;
   bool _availPos = true;
@@ -43,7 +46,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
   // Dynamic Modifier Groups saved per product in Firebase
   final List<Map<String, dynamic>> _modifierGroups = [];
 
-  void _addPresetGroup(String title, bool required, List<Map<String, dynamic>> options) {
+  void _addPresetGroup(
+      String title, bool required, List<Map<String, dynamic>> options) {
     setState(() {
       _modifierGroups.add({
         'title': title,
@@ -53,7 +57,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     });
   }
 
-  Future<void> _addCustomGroupDialog() async {
+  Future<void> _addCustomGroupDialog(AppStrings s) async {
     final titleCtrl = TextEditingController();
     final optNameCtrl = TextEditingController();
     final optPriceCtrl = TextEditingController(text: '0.00');
@@ -66,7 +70,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         builder: (ctx, setDlg) => AlertDialog(
           backgroundColor: _bgColor,
           title: Text(
-            'Add Modifier Group',
+            s.addModifierGroupTitle,
             style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
           ),
           content: SingleChildScrollView(
@@ -76,13 +80,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
               children: [
                 TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Group Name (e.g. Cup Size, Grind)',
+                  decoration: InputDecoration(
+                    labelText: s.groupNameLabel,
                   ),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Required'),
+                  title: Text(s.requiredLabel),
                   value: isRequired,
                   activeTrackColor: _brown,
                   onChanged: (v) => setDlg(() => isRequired = v),
@@ -94,7 +98,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       flex: 2,
                       child: TextField(
                         controller: optNameCtrl,
-                        decoration: const InputDecoration(labelText: 'Option'),
+                        decoration: InputDecoration(labelText: s.optionLabel),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -102,7 +106,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       child: TextField(
                         controller: optPriceCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: '+\$'),
+                        decoration: InputDecoration(labelText: '+${s.currencyUnit}'),
                       ),
                     ),
                     IconButton(
@@ -110,7 +114,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       onPressed: () {
                         final n = optNameCtrl.text.trim();
                         if (n.isEmpty) return;
-                        final p = double.tryParse(optPriceCtrl.text.trim()) ?? 0.0;
+                        final p =
+                            double.tryParse(optPriceCtrl.text.trim()) ?? 0.0;
                         setDlg(() {
                           options.add({'name': n, 'extraPrice': p});
                           optNameCtrl.clear();
@@ -125,7 +130,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   (o) => ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: Text('${o['name']} (+\$${(o['extraPrice'] as double).toStringAsFixed(2)})'),
+                    title: Text(
+                        '${o['name']} (+${s.currency(o['extraPrice'] as double)})'),
                     trailing: IconButton(
                       icon: const Icon(Icons.close, size: 16),
                       onPressed: () => setDlg(() => options.remove(o)),
@@ -138,7 +144,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(s.cancel),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: _brown),
@@ -147,7 +153,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 _addPresetGroup(titleCtrl.text.trim(), isRequired, options);
                 Navigator.pop(ctx);
               },
-              child: const Text('Save Group', style: TextStyle(color: Colors.white)),
+              child: Text(
+                s.saveGroup,
+                style: const TextStyle(color: Colors.white),
+              ),
             ),
           ],
         ),
@@ -185,24 +194,31 @@ class _AddProductScreenState extends State<AddProductScreen> {
     super.dispose();
   }
 
-  Future<void> _saveProduct({required bool publish}) async {
+  Future<void> _saveProduct({
+    required bool publish,
+    required AppStrings s,
+  }) async {
     final name = _titleCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a Product Display Title')),
+        SnackBar(content: Text(s.enterProductTitleAlert)),
       );
       return;
     }
 
     setState(() => _isSaving = true);
     try {
-      await FirebaseFirestore.instance.collection('products').add({
+      await SupabaseConfig.client.from('products').insert({
         'name': name,
         'description': _descCtrl.text.trim().isEmpty
             ? 'Freshly crafted at Atelier Roast'
             : _descCtrl.text.trim(),
         'price': _price,
         'cost': _cost,
+        'taxRate': _applyTax
+            ? (double.tryParse(_taxRateCtrl.text.trim()) ?? 0.0)
+                .clamp(0.0, 100.0)
+            : 0.0,
         'rating': 4.9,
         'category': _selectedCategory,
         'sku': _skuCtrl.text.trim(),
@@ -219,16 +235,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
         'isFeatured': _isFeatured,
         'image': _imageCtrl.text.trim(),
         'modifierGroups': _modifierGroups,
-        'createdAt': FieldValue.serverTimestamp(),
       });
 
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(publish
-              ? '$name published to Firebase Menu!'
-              : '$name saved as draft.'),
+          content: Text(
+            publish ? s.productPublishedMsg(name) : s.productDraftMsg(name),
+          ),
           backgroundColor: _green,
         ),
       );
@@ -236,7 +251,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error saving product: $e'),
+          content: Text(s.errorSavingProduct(e.toString())),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -247,6 +262,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Scaffold(
       backgroundColor: _bgColor,
       appBar: AppBar(
@@ -260,7 +276,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Add New Product',
+              s.addNewProduct,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -268,7 +284,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               ),
             ),
             Text(
-              'Atelier Roast • Downtown',
+              '${s.brandName} • ${s.branchShort}',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11,
                 color: _mutedText,
@@ -280,7 +296,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(
-              'Discard',
+              s.discard,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -318,7 +334,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             ),
                             child: Center(
                               child: Text(
-                                cat,
+                                s.translateCategory(cat),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -343,7 +359,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Product Visuals',
+                              s.productVisuals,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
@@ -351,7 +367,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               ),
                             ),
                             Text(
-                              'Primary',
+                              s.primaryLabel,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11,
                                 color: _mutedText,
@@ -361,7 +377,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Display photo for POS screen & customer app.',
+                          s.productVisualsSub,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             color: _mutedText,
@@ -391,7 +407,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        _inputField('Image URL', _imageCtrl,
+                        _inputField(s.imageUrlLabel, _imageCtrl,
                             onChanged: (_) => setState(() {})),
                       ],
                     ),
@@ -405,19 +421,19 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _cardHeader(
-                            Icons.article_outlined, 'Essential Product Data'),
+                            Icons.article_outlined, s.essentialProductData),
                         const SizedBox(height: 12),
                         _inputField(
-                          'Product Display Title',
+                          s.productDisplayTitle,
                           _titleCtrl,
-                          hint: 'e.g. Guatemala Huehuetenango Single Origin',
+                          hint: s.productTitleHint,
                         ),
                         const SizedBox(height: 12),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Tasting Notes & Story',
+                              s.tastingNotesStory,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
@@ -425,7 +441,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               ),
                             ),
                             Text(
-                              '${_descCtrl.text.length}/160 chars',
+                              s.charsCount(_descCtrl.text.length),
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10.5,
                                 color: _mutedText,
@@ -445,18 +461,17 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             maxLines: 3,
                             maxLength: 160,
                             onChanged: (_) => setState(() {}),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               border: InputBorder.none,
                               counterText: '',
-                              hintText:
-                                  'Milk chocolate, candied orange peel, and toasted hazelnut...',
+                              hintText: s.tastingNotesHint,
                             ),
                           ),
                         ),
                         const SizedBox(height: 12),
-                        _inputField('SKU Identifier', _skuCtrl),
+                        _inputField(s.skuIdentifier, _skuCtrl),
                         const SizedBox(height: 12),
-                        _inputField('Barcode / EAN', _barcodeCtrl),
+                        _inputField(s.barcodeEan, _barcodeCtrl),
                       ],
                     ),
                   ),
@@ -468,23 +483,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _cardHeader(
-                            Icons.public_outlined, 'Roastery Terroir & Specs'),
+                        _cardHeader(Icons.public_outlined, s.roasterySpecs),
                         const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(
-                                child: _inputField(
-                                    'Origin & Region', _originCtrl)),
+                                child: _inputField(s.originRegion, _originCtrl)),
                             const SizedBox(width: 10),
                             Expanded(
                                 child: _inputField(
-                                    'Farm Elevation', _elevationCtrl)),
+                                    s.farmElevation, _elevationCtrl)),
                           ],
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Process Method',
+                          s.processMethod,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
@@ -497,7 +510,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           children: _processes.map((p) {
                             final active = _processMethod == p;
                             return ChoiceChip(
-                              label: Text(p),
+                              label: Text(s.translateProcess(p)),
                               selected: active,
                               selectedColor: _brown,
                               labelStyle: TextStyle(
@@ -512,7 +525,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Target Roast Level',
+                          s.targetRoastLevel,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
@@ -525,7 +538,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           children: _roasts.map((r) {
                             final active = _roastLevel == r;
                             return ChoiceChip(
-                              label: Text(r),
+                              label: Text(s.translateRoast(r)),
                               selected: active,
                               selectedColor: _brown,
                               labelStyle: TextStyle(
@@ -550,13 +563,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _cardHeader(
-                            Icons.payments_outlined, 'Pricing & Margins'),
+                            Icons.payments_outlined, s.pricingMargins),
                         const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(
                               child: _inputField(
-                                'Retail Base Price (\$)',
+                                s.retailBasePrice,
                                 _priceCtrl,
                                 keyboardType: TextInputType.number,
                                 onChanged: (_) => setState(() {}),
@@ -565,7 +578,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _inputField(
-                                'Unit Cost (COGS)',
+                                s.unitCost,
                                 _costCtrl,
                                 keyboardType: TextInputType.number,
                                 onChanged: (_) => setState(() {}),
@@ -573,6 +586,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          activeTrackColor: _brown,
+                          title: Text(
+                            s.applyProductTaxLabel,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _darkText,
+                            ),
+                          ),
+                          value: _applyTax,
+                          onChanged: (v) => setState(() => _applyTax = v),
+                        ),
+                        if (_applyTax) ...[
+                          _inputField(
+                            s.taxRatePercentLabel,
+                            _taxRateCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         Container(
                           padding: const EdgeInsets.all(12),
@@ -587,7 +623,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Gross Profit / Unit',
+                                    s.grossProfitUnit,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 11,
                                       color: _green,
@@ -595,7 +631,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '\$${_profit.toStringAsFixed(2)} per unit',
+                                    s.perUnitPrice(_profit),
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
@@ -614,7 +650,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   borderRadius: BorderRadius.circular(14),
                                 ),
                                 child: Text(
-                                  '${_margin.toStringAsFixed(1)}% Margin',
+                                  s.marginPercent(_margin),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -639,12 +675,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _cardHeader(Icons.tune, 'Modifier Groups'),
+                            _cardHeader(Icons.tune, s.modifierGroups),
                             TextButton.icon(
-                              onPressed: _addCustomGroupDialog,
-                              icon: const Icon(Icons.add, size: 16, color: _brown),
+                              onPressed: () => _addCustomGroupDialog(s),
+                              icon:
+                                  const Icon(Icons.add, size: 16, color: _brown),
                               label: Text(
-                                'Add Group',
+                                s.addGroup,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -655,7 +692,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ],
                         ),
                         Text(
-                          'Define the options customers see when ordering this product (leave empty if none).',
+                          s.modifierGroupsDesc,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             color: _mutedText,
@@ -667,7 +704,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           runSpacing: 6,
                           children: [
                             ActionChip(
-                              label: const Text('+ Cup Size', style: TextStyle(fontSize: 11)),
+                              label: Text(s.presetCupSize,
+                                  style: const TextStyle(fontSize: 11)),
                               backgroundColor: const Color(0xFFF6EFE7),
                               onPressed: () => _addPresetGroup('Cup Size', true, [
                                 {'name': 'Small (8oz)', 'extraPrice': 0.0},
@@ -676,18 +714,22 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               ]),
                             ),
                             ActionChip(
-                              label: const Text('+ Milk Base', style: TextStyle(fontSize: 11)),
+                              label: Text(s.presetMilkBase,
+                                  style: const TextStyle(fontSize: 11)),
                               backgroundColor: const Color(0xFFF6EFE7),
-                              onPressed: () => _addPresetGroup('Milk Base', false, [
+                              onPressed: () =>
+                                  _addPresetGroup('Milk Base', false, [
                                 {'name': 'Oat Milk', 'extraPrice': 0.0},
                                 {'name': 'Whole Milk', 'extraPrice': 0.0},
                                 {'name': 'Almond Milk', 'extraPrice': 0.50},
                               ]),
                             ),
                             ActionChip(
-                              label: const Text('+ Bag Weight', style: TextStyle(fontSize: 11)),
+                              label: Text(s.presetBagWeight,
+                                  style: const TextStyle(fontSize: 11)),
                               backgroundColor: const Color(0xFFF6EFE7),
-                              onPressed: () => _addPresetGroup('Bag Size / Weight', true, [
+                              onPressed: () =>
+                                  _addPresetGroup('Bag Size / Weight', true, [
                                 {'name': '250g', 'extraPrice': 0.0},
                                 {'name': '500g', 'extraPrice': 14.0},
                                 {'name': '1kg Bulk', 'extraPrice': 36.0},
@@ -700,6 +742,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ...List.generate(_modifierGroups.length, (i) {
                             final g = _modifierGroups[i];
                             final opts = (g['options'] as List<dynamic>);
+                            final reqText = g['required'] == true
+                                ? s.requiredLabel
+                                : s.optionalLabel;
                             return Container(
                               margin: const EdgeInsets.only(bottom: 8),
                               padding: const EdgeInsets.all(10),
@@ -715,7 +760,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
-                                        '${g['title']} (${g['required'] == true ? 'Required' : 'Optional'})',
+                                        '${g['title']} ($reqText)',
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w700,
@@ -735,13 +780,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     spacing: 6,
                                     runSpacing: 4,
                                     children: opts.map((o) {
-                                      final p = (o['extraPrice'] as num).toDouble();
+                                      final p = (o['extraPrice'] as num)
+                                          .toDouble();
                                       return Chip(
                                         label: Text(
                                           p > 0
-                                              ? '${o['name']} (+\$${p.toStringAsFixed(2)})'
+                                              ? '${o['name']} (+${s.currency(p)})'
                                               : '${o['name']}',
-                                          style: const TextStyle(fontSize: 10.5),
+                                          style:
+                                              const TextStyle(fontSize: 10.5),
                                         ),
                                         backgroundColor: Colors.white,
                                         materialTapTargetSize:
@@ -765,13 +812,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _cardHeader(Icons.inventory_2_outlined,
-                            'Inventory & Channels'),
+                        _cardHeader(
+                            Icons.inventory_2_outlined, s.inventoryChannels),
                         const SizedBox(height: 10),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(
-                            'Automated Inventory Tracking',
+                            s.automatedTracking,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -779,7 +826,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            'Deduct stock automatically upon order sale',
+                            s.automatedTrackingSub,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               color: _mutedText,
@@ -797,7 +844,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Current In-Stock',
+                                    s.currentInStock,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
@@ -843,7 +890,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _inputField(
-                                'Low Stock Alert',
+                                s.lowStockAlert,
                                 _lowStockCtrl,
                                 keyboardType: TextInputType.number,
                               ),
@@ -856,7 +903,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           value: _availPos,
                           activeColor: _brown,
                           title: Text(
-                            'Available on POS Register Terminal',
+                            s.availOnPos,
                             style: GoogleFonts.plusJakartaSans(fontSize: 12.5),
                           ),
                           onChanged: (v) =>
@@ -867,7 +914,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           value: _availMobile,
                           activeColor: _brown,
                           title: Text(
-                            'Available on Patron Mobile Ordering',
+                            s.availOnMobile,
                             style: GoogleFonts.plusJakartaSans(fontSize: 12.5),
                           ),
                           onChanged: (v) =>
@@ -878,7 +925,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           value: _isFeatured,
                           activeTrackColor: _green,
                           title: Text(
-                            'Mark as Downtown Feature Special',
+                            s.markFeatured,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
@@ -905,9 +952,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   OutlinedButton.icon(
                     onPressed: _isSaving
                         ? null
-                        : () => _saveProduct(publish: false),
+                        : () => _saveProduct(publish: false, s: s),
                     icon: const Icon(Icons.save_outlined, size: 17),
-                    label: const Text('Save Draft'),
+                    label: Text(s.saveDraft),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _darkText,
                       side: const BorderSide(color: Color(0xFFE8DDD2)),
@@ -927,7 +974,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       child: ElevatedButton.icon(
                         onPressed: _isSaving
                             ? null
-                            : () => _saveProduct(publish: true),
+                            : () => _saveProduct(publish: true, s: s),
                         icon: _isSaving
                             ? const SizedBox(
                                 width: 16,
@@ -940,7 +987,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             : const Icon(Icons.rocket_launch_outlined,
                                 size: 17),
                         label: Text(
-                          _isSaving ? 'Publishing...' : 'Publish to Menu',
+                          _isSaving ? s.publishing : s.publishToMenu,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,

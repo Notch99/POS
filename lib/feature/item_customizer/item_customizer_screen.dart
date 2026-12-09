@@ -78,6 +78,12 @@ class _ItemCustomizerScreenState extends State<ItemCustomizerScreen> {
         'Freshly prepared at Atelier Roast.';
     final imageUrl = widget.product['image']?.toString() ?? '';
     final groups = _modifierGroups;
+    final int? trackedStock =
+        (widget.product['autoTrackInventory'] as bool? ?? true)
+            ? (widget.product['stock'] as num?)?.toInt()
+            : null;
+    final int lowAlert =
+        (widget.product['lowStockAlert'] as num?)?.toInt() ?? 8;
 
     return Scaffold(
       backgroundColor: _bgColor,
@@ -244,7 +250,7 @@ class _ItemCustomizerScreenState extends State<ItemCustomizerScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '\$${_basePrice.toStringAsFixed(2)}',
+                                  s.currency(_basePrice),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w700,
@@ -276,6 +282,28 @@ class _ItemCustomizerScreenState extends State<ItemCustomizerScreen> {
                                   if (widget.product['processMethod'] != null)
                                     _tagChip(widget.product['processMethod']
                                         .toString()),
+                                  if (trackedStock != null &&
+                                      trackedStock > 0 &&
+                                      trackedStock <= lowAlert)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFF3E0),
+                                        borderRadius:
+                                            BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        s.onlyLeftBadge(trackedStock),
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.orange.shade900,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ],
@@ -343,7 +371,7 @@ class _ItemCustomizerScreenState extends State<ItemCustomizerScreen> {
                                   ),
                                   child: Text(
                                     extra > 0
-                                        ? '$optName (+\$${extra.toStringAsFixed(2)})'
+                                        ? '$optName (+${s.currency(extra)})'
                                         : optName,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 12.5,
@@ -446,7 +474,21 @@ class _ItemCustomizerScreenState extends State<ItemCustomizerScreen> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => setState(() => _quantity++),
+                          onPressed: () {
+                            if (trackedStock != null &&
+                                _quantity >= trackedStock) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content:
+                                      Text(s.maxStockReachedMsg(trackedStock)),
+                                  backgroundColor: Colors.orange.shade800,
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                              return;
+                            }
+                            setState(() => _quantity++);
+                          },
                           icon: const Icon(Icons.add, size: 18),
                           color: _darkText,
                         ),
@@ -466,9 +508,20 @@ class _ItemCustomizerScreenState extends State<ItemCustomizerScreen> {
 
                           context.read<CartCubit>().addToCart(
                                 CartItem(
+                                  productId:
+                                      widget.product['id']?.toString() ?? '',
                                   name: name,
+                                  category:
+                                      widget.product['category']?.toString() ??
+                                          '',
                                   image: imageUrl,
                                   unitPrice: _unitPrice,
+                                  unitCost:
+                                      (widget.product['cost'] as num?)?.toDouble(),
+                                  taxRate:
+                                      (widget.product['taxRate'] as num?)
+                                              ?.toDouble() ??
+                                          0.0,
                                   quantity: _quantity,
                                   customSummary: selectedLabels.isNotEmpty
                                       ? selectedLabels
@@ -507,7 +560,7 @@ class _ItemCustomizerScreenState extends State<ItemCustomizerScreen> {
                               ),
                             ),
                             Text(
-                              '\$${_totalPrice.toStringAsFixed(2)}',
+                              s.currency(_totalPrice),
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
